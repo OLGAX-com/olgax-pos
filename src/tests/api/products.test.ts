@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { auth } from "@/lib/auth";
+import { GET } from "@/app/api/products/route";
 
 vi.mock("@/lib/auth", () => ({
   auth: {
@@ -20,8 +22,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { auth } from "@/lib/auth";
-import { GET } from "@/app/api/products/route";
+
 
 describe("GET /api/products", () => {
   beforeEach(() => {
