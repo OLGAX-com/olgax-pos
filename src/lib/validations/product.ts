@@ -26,4 +26,19 @@ export const productApiCreateSchema = productFormSchema
   })
   .strict();
 
-export const productApiUpdateSchema = productApiCreateSchema.partial();
+export const productApiUpdateSchema = productApiCreateSchema
+  .omit({
+    active: true,
+    lowStockThreshold: true,
+  })
+  .extend({
+    active: z
+      .preprocess((val) => {
+        if (typeof val === "string") return val === "true" || val === "on";
+        return val === true;
+      }, z.boolean())
+      .optional(),
+    lowStockThreshold: z.coerce.number().int().min(0).optional(),
+  })
+  .partial()
+  .strict();

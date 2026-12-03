@@ -16,6 +16,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     product: {
       findFirst: vi.fn(),
+      update: vi.fn(),
     },
   },
 }));
