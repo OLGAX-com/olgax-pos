@@ -1,0 +1,316 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
+import { escapeCsvCell } from "@/lib/csv";
+import {
+  computeSaleTotals,
+  resolveEffectiveTaxRate,
+  SaleHttpError,
+  saleSchema,
+} from "@/lib/sale-pricing";
+
+const { mockGetSession, mockTransaction, mockFire } = vi.hoisted(() => ({
+  mockGetSession: vi.fn(),
+  mockTransaction: vi.fn(),
+  mockFire: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("next/headers", () => ({
+  headers: vi.fn().mockResolvedValue(new Headers()),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  auth: {
+    api: {
+      getSession: mockGetSession,
+    },
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    $transaction: mockTransaction,
+    sale: {
+      findMany: vi.fn(),
+    },
+  },
+}));
+
+vi.mock("@/lib/plugins", () => ({
+  pluginRegistry: {
+    fire: mockFire,
+  },
+}));
+
+import { POST as createSale } from "@/app/api/sales/route";
+import { GET as exportSalesCsv } from "@/app/api/sales/export/route";
+import { prisma } from "@/lib/db";
+
+describe("escapeCsvCell (CSV formula injection prevention)", () => {
+  it("neutralizes formula-leading characters with a single quote prefix", () => {
+    expect(escapeCsvCell("=CMD|'/C calc'!A0")).toBe("\"'=CMD|'/C calc'!A0\"");
+    expect(escapeCsvCell("+1+1")).toBe('"\'+1+1"');
+    expect(escapeCsvCell("-100")).toBe('"\'-100"');
+    expect(escapeCsvCell("@SUM(A1:A5)")).toBe('"\'@SUM(A1:A5)"');
+    expect(escapeCsvCell("\t=1+1")).toBe('"\'\t=1+1"');
+    expect(escapeCsvCell("\r=1+1")).toBe('"\'\r=1+1"');
+  });
+
+  it("quotes safe strings and doubles internal quotes without altering content", () => {
+    expect(escapeCsvCell('Latte "Large"')).toBe('"Latte ""Large"""');
+    expect(escapeCsvCell("Espresso")).toBe('"Espresso"');
+    expect(escapeCsvCell(42.5)).toBe('"42.5"');
+    expect(escapeCsvCell(null)).toBe('""');
+  });
+});
+
+describe("saleSchema & pricing helpers", () => {
+  it("rejects negative item price", () => {
+    const res = saleSchema.safeParse({
+      items: [{ productId: "p1", name: "Coffee", price: -5, quantity: 1 }],
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("rejects percentage discount above 100", () => {
+    const res = saleSchema.safeParse({
+      items: [{ productId: "p1", quantity: 1 }],
+      discountType: "percent",
+      discountAmount: 200,
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("allows percentage discount within 0..100", () => {
+    const res = saleSchema.safeParse({
+      items: [{ productId: "p1", quantity: 1 }],
+      discountType: "percent",
+      discountAmount: 100,
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("rejects tax rate override for non-ADMIN users", () => {
+    expect(() => resolveEffectiveTaxRate(0, 0.1, "CASHIER")).toThrowError(SaleHttpError);
+    expect(resolveEffectiveTaxRate(0.1, 0.1, "CASHIER")).toBe(0.1);
+    expect(resolveEffectiveTaxRate(undefined, 0.1, "CASHIER")).toBe(0.1);
+    expect(resolveEffectiveTaxRate(0, 0.1, "ADMIN")).toBe(0);
+  });
+
+  it("bounds fixed discount and loyalty discount so totals never go negative", () => {
+    const result = computeSaleTotals({
+      items: [
+        {
+          productId: "p1",
+          name: "Coffee",
+          price: 10,
+          quantity: 2,
+          total: 20,
+        },
+      ],
+      taxRate: 0.1,
+      discountAmount: 500,
+      discountType: "fixed",
+      tipAmount: 2,
+      loyaltyDiscount: 10,
+    });
+
+    expect(result.subtotal).toBe(20);
+    expect(result.discountValue).toBe(20);
+    expect(result.totalDiscount).toBe(20);
+    expect(result.taxAmount).toBe(0);
+    expect(result.total).toBe(2);
+  });
+});
+
+describe("POST /api/sales server-side enforcement", () => {
+  let mockTx: {
+    product: { findMany: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
+    businessSettings: { findUnique: ReturnType<typeof vi.fn> };
+    customer: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
+    sale: { create: ReturnType<typeof vi.fn> };
+    loyaltyLog: { create: ReturnType<typeof vi.fn> };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTx = {
+      product: {
+        findMany: vi.fn().mockResolvedValue([{ id: "prod-1", name: "Coffee", price: "12.50" }]),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      businessSettings: {
+        findUnique: vi.fn().mockResolvedValue({
+          taxRate: "0.10",
+          loyaltyEnabled: false,
+          loyaltyEarnRate: "1",
+          loyaltyRedeemValue: "100",
+        }),
+      },
+      customer: {
+        findUnique: vi.fn(),
+        update: vi.fn(),
+      },
+      sale: {
+        create: vi.fn().mockImplementation(async ({ data }) => ({
+          id: "sale-1",
+          ...data,
+          items: data.items.create,
+        })),
+      },
+      loyaltyLog: {
+        create: vi.fn(),
+      },
+    };
+    mockTransaction.mockImplementation(async (cb) => cb(mockTx));
+  });
+
+  it("ignores tampered client item price and uses DB Product.price and BusinessSettings.taxRate", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", name: "Free Coffee", price: 0, quantity: 2 }],
+        paymentMethod: "CARD",
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.sale.subtotal).toBe(25);
+    expect(json.sale.taxRate).toBe(0.1);
+    expect(json.sale.taxAmount).toBe(2.5);
+    expect(json.sale.total).toBe(27.5);
+    expect(json.sale.items[0].name).toBe("Coffee");
+    expect(json.sale.items[0].price).toBe(12.5);
+  });
+
+  it("blocks cashier from overriding store tax rate with 403", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", price: 12.5, quantity: 1 }],
+        taxRate: 0,
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(403);
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
+  });
+
+  it("allows ADMIN to override tax rate", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+    });
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", price: 12.5, quantity: 1 }],
+        taxRate: 0,
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.sale.taxRate).toBe(0);
+    expect(json.sale.taxAmount).toBe(0);
+    expect(json.sale.total).toBe(12.5);
+  });
+
+  it("rejects percent discount > 100 with 400", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+    });
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 1 }],
+        discountType: "percent",
+        discountAmount: 200,
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects inactive or unknown products with 400", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+    });
+    mockTx.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "missing-prod", quantity: 1 }],
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /api/sales/export CSV formula sanitization", () => {
+  it("neutralizes dangerous item names in exported CSV", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "admin-1", role: "ADMIN" },
+    });
+    vi.mocked(prisma.sale.findMany).mockResolvedValue([
+      {
+        id: "sale-1",
+        createdAt: new Date("2026-12-01T10:00:00Z"),
+        status: "COMPLETED",
+        paymentMethod: "CASH",
+        subtotal: 10,
+        discountAmount: 0,
+        taxAmount: 1,
+        total: 11,
+        items: [
+          {
+            quantity: 1,
+            name: "=1+1",
+            product: { name: "=1+1", sku: "SKU1" },
+          },
+        ],
+      },
+    ] as never);
+
+    const req = new NextRequest("http://localhost/api/sales/export");
+    const res = await exportSalesCsv(req);
+    expect(res.status).toBe(200);
+    const csv = await res.text();
+    // "1x =1+1" does not start with =, let's verify ID or cell starting with formula
+    expect(csv).toContain('"sale-1"');
+
+    // Now test item/id starting directly with formula character
+    vi.mocked(prisma.sale.findMany).mockResolvedValue([
+      {
+        id: "=CMD|calc",
+        createdAt: new Date("2026-12-01T10:00:00Z"),
+        status: "COMPLETED",
+        paymentMethod: "CASH",
+        subtotal: 10,
+        discountAmount: 0,
+        taxAmount: 1,
+        total: 11,
+        items: [],
+      },
+    ] as never);
+    const res2 = await exportSalesCsv(req);
+    const csv2 = await res2.text();
+    expect(csv2).toContain('"\'=CMD|calc"');
+  });
+});
