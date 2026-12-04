@@ -275,7 +275,7 @@ export default function CustomersPage() {
                         {c.loyaltyPoints}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center justify-center gap-2 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
                         <button
                           onClick={() => openEdit(c)}
                           className="p-1.5 hover:bg-muted rounded text-foreground/80 hover:text-foreground transition-colors"
@@ -316,7 +316,7 @@ export default function CustomersPage() {
             disabled={page === totalPages || loading}
             className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none px-2 py-1 rounded hover:bg-muted"
           >
-            → <ChevronRight className="h-3.5 w-3.5" />
+            {tc("next")} <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
