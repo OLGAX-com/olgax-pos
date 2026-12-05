@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { escapeCsvCell } from "@/lib/csv";
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
 
   for (const sale of sales) {
     const itemsSummary = sale.items
-      .map((i: typeof sale.items[number]) => `${i.quantity}x ${i.product?.name ?? i.name}`)
+      .map((i: (typeof sale.items)[number]) => `${i.quantity}x ${i.product?.name ?? i.name}`)
       .join("; ");
 
     rows.push(
@@ -59,8 +60,10 @@ export async function GET(request: NextRequest) {
         sale.discountAmount.toFixed(2),
         sale.taxAmount.toFixed(2),
         sale.total.toFixed(2),
-        `"${itemsSummary.replace(/"/g, '""')}"`,
-      ].join(",")
+        itemsSummary,
+      ]
+        .map(escapeCsvCell)
+        .join(",")
     );
   }
 

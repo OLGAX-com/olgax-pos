@@ -42,6 +42,7 @@ export interface CartState {
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   updateItemNotes: (productId: string, notes: string) => void;
+  syncItemPrices: (updates: Array<{ productId: string; price: number; name?: string }>) => void;
   setDiscount: (amount: number, type: "fixed" | "percent") => void;
   setPaymentMethod: (method: PaymentMethod) => void;
   setAmountTendered: (amount: number) => void;
@@ -85,9 +86,7 @@ export const useCartStore = create<CartState>()(
           if (existing) {
             return {
               items: state.items.map((i) =>
-                i.productId === item.productId
-                  ? { ...i, quantity: i.quantity + 1 }
-                  : i
+                i.productId === item.productId ? { ...i, quantity: i.quantity + 1 } : i
               ),
             };
           }
@@ -105,21 +104,27 @@ export const useCartStore = create<CartState>()(
             return { items: state.items.filter((i) => i.productId !== productId) };
           }
           return {
-            items: state.items.map((i) =>
-              i.productId === productId ? { ...i, quantity } : i
-            ),
+            items: state.items.map((i) => (i.productId === productId ? { ...i, quantity } : i)),
           };
         }),
 
       updateItemNotes: (productId, notes) =>
         set((state) => ({
-          items: state.items.map((i) =>
-            i.productId === productId ? { ...i, notes } : i
-          ),
+          items: state.items.map((i) => (i.productId === productId ? { ...i, notes } : i)),
         })),
 
-      setDiscount: (amount, type) =>
-        set({ discountAmount: amount, discountType: type }),
+      syncItemPrices: (updates) =>
+        set((state) => {
+          const updateMap = new Map(updates.map((u) => [u.productId, u]));
+          return {
+            items: state.items.map((i) => {
+              const u = updateMap.get(i.productId);
+              return u ? { ...i, price: u.price, name: u.name ?? i.name } : i;
+            }),
+          };
+        }),
+
+      setDiscount: (amount, type) => set({ discountAmount: amount, discountType: type }),
 
       setPaymentMethod: (method) => set({ paymentMethod: method }),
       setAmountTendered: (amount) => set({ amountTendered: amount }),
@@ -155,8 +160,7 @@ export const useCartStore = create<CartState>()(
           note: "",
         }),
 
-      subtotal: () =>
-        get().items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+      subtotal: () => get().items.reduce((sum, i) => sum + i.price * i.quantity, 0),
 
       discountValue: () => {
         const { discountAmount, discountType } = get();
@@ -182,8 +186,7 @@ export const useCartStore = create<CartState>()(
         return base + tax + tipAmount;
       },
 
-      paymentLinesTotal: () =>
-        get().paymentLines.reduce((sum, p) => sum + p.amount, 0),
+      paymentLinesTotal: () => get().paymentLines.reduce((sum, p) => sum + p.amount, 0),
 
       isSplitMode: () => get().paymentLines.length > 0,
 
