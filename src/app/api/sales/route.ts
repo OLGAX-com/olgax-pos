@@ -131,6 +131,7 @@ export async function POST(req: NextRequest) {
 
       const {
         subtotal,
+        discountValue,
         totalDiscount,
         taxAmount: taxAmt,
         total,
@@ -142,6 +143,15 @@ export async function POST(req: NextRequest) {
         tipAmount: tipAmount ?? 0,
         loyaltyDiscount,
       });
+
+      const appliedLoyaltyDiscount = Math.max(0, roundCurrency(totalDiscount - discountValue));
+      const appliedLoyaltyPoints =
+        loyaltySettings && loyaltyPointsUsed > 0 && appliedLoyaltyDiscount > 0
+          ? Math.min(
+              loyaltyPointsUsed,
+              Math.round(appliedLoyaltyDiscount * loyaltySettings.redeemValue)
+            )
+          : 0;
 
       const changeDue =
         effectiveMethod === "CASH" || paymentLines?.some((p) => p.method === "CASH")
@@ -197,17 +207,23 @@ export async function POST(req: NextRequest) {
         };
         const logs: LogEntry[] = [];
 
-        if (loyaltyPointsUsed > 0) {
-          await tx.customer.update({
-            where: { id: customerId },
-            data: { loyaltyPoints: { decrement: loyaltyPointsUsed } },
+        if (appliedLoyaltyPoints > 0) {
+          const updated = await tx.customer.updateMany({
+            where: {
+              id: customerId,
+              loyaltyPoints: { gte: appliedLoyaltyPoints },
+            },
+            data: { loyaltyPoints: { decrement: appliedLoyaltyPoints } },
           });
+          if (updated.count === 0) {
+            throw new SaleHttpError("Insufficient loyalty points", 400);
+          }
           logs.push({
             customerId,
             saleId: created.id,
-            delta: -loyaltyPointsUsed,
+            delta: -appliedLoyaltyPoints,
             type: "REDEEM" as const,
-            note: `Redeemed ${loyaltyPointsUsed} pts`,
+            note: `Redeemed ${appliedLoyaltyPoints} pts`,
           });
         }
         if (earnedPoints > 0) {

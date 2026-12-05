@@ -126,7 +126,11 @@ describe("POST /api/sales server-side enforcement", () => {
   let mockTx: {
     product: { findMany: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
     businessSettings: { findUnique: ReturnType<typeof vi.fn> };
-    customer: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
+    customer: {
+      findUnique: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
+    };
     sale: { create: ReturnType<typeof vi.fn> };
     loyaltyLog: { create: ReturnType<typeof vi.fn> };
   };
@@ -149,6 +153,7 @@ describe("POST /api/sales server-side enforcement", () => {
       customer: {
         findUnique: vi.fn(),
         update: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       sale: {
         create: vi.fn().mockImplementation(async ({ data }) => ({
@@ -255,6 +260,71 @@ describe("POST /api/sales server-side enforcement", () => {
       method: "POST",
       body: JSON.stringify({
         items: [{ productId: "missing-prod", quantity: 1 }],
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("only deducts loyalty points for the discount actually applied", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+    mockTx.businessSettings.findUnique.mockResolvedValue({
+      taxRate: "0",
+      loyaltyEnabled: true,
+      loyaltyEarnRate: "1",
+      loyaltyRedeemValue: "100",
+    });
+    mockTx.customer.findUnique.mockResolvedValue({
+      id: "cust-1",
+      loyaltyPoints: 1000,
+    });
+
+    // Item price is 12.50, fixed discount is 10.00 -> only 2.50 remaining for loyalty (250 pts)
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 1 }],
+        discountType: "fixed",
+        discountAmount: 10,
+        customerId: "cust-1",
+        loyaltyPointsUsed: 1000,
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(201);
+    expect(mockTx.customer.updateMany).toHaveBeenCalledWith({
+      where: { id: "cust-1", loyaltyPoints: { gte: 250 } },
+      data: { loyaltyPoints: { decrement: 250 } },
+    });
+  });
+
+  it("rejects with 400 when atomic loyalty decrement fails due to concurrent overdraw", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+    mockTx.businessSettings.findUnique.mockResolvedValue({
+      taxRate: "0",
+      loyaltyEnabled: true,
+      loyaltyEarnRate: "1",
+      loyaltyRedeemValue: "100",
+    });
+    mockTx.customer.findUnique.mockResolvedValue({
+      id: "cust-1",
+      loyaltyPoints: 500,
+    });
+    // Simulate concurrent sale consuming the points before updateMany executes
+    mockTx.customer.updateMany.mockResolvedValue({ count: 0 });
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 1 }],
+        customerId: "cust-1",
+        loyaltyPointsUsed: 500,
       }),
     });
 
