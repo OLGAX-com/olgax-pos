@@ -61,11 +61,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // If not authenticated and trying to access protected route, redirect to login
+  // Return JSON 401 for API requests and redirect browser pages to login
   if (!hasSession) {
-    const url = new URL("/login", request.url);
-    // Optional: add ?callbackUrl=... if needed, but for POS simple redirect is fine
-    return NextResponse.redirect(url);
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   return NextResponse.next();

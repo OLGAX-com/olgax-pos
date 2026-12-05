@@ -2,14 +2,14 @@
 
 Internal REST API endpoints used by the Olgax POS application. These are not a public external API — they are called by the app's own frontend.
 
-> All endpoints return `application/json`. Unless noted, the request body must be `Content-Type: application/json`.
-> All endpoints except `/api/auth/*`, `/api/settings` (GET), and `/api/setup/*` require an authenticated session (cookie set by Better Auth).
+> All endpoints return `application/json`. Unless noted, the request body must be `Content-Type: application/json`. All endpoints except `/api/auth/*`, `/api/settings` (GET), and `/api/setup/*` require an authenticated session (cookie set by Better Auth).
 
 ---
 
 ## Table of Contents
 
 - [Authentication (Better Auth)](#authentication-better-auth)
+- [API Client Initialization](#api-client-initialization)
 - [Products](#products)
 - [Sales](#sales)
 - [Customers](#customers)
@@ -37,6 +37,7 @@ POST /api/auth/sign-in/email
 ```
 
 **Body:**
+
 ```json
 {
   "email": "admin@example.com",
@@ -45,6 +46,7 @@ POST /api/auth/sign-in/email
 ```
 
 **Success Response:**
+
 ```json
 {
   "token": "...",
@@ -60,6 +62,7 @@ POST /api/auth/sign-in/email
 On success, a `better-auth.session_token` cookie is set automatically. The app uses `window.location.href = "/pos"` to force a hard redirect so the cookie is captured on the very next request.
 
 **Error Response (400 / 401):**
+
 ```json
 {
   "error": { "message": "Invalid email or password", "status": 401 }
@@ -87,6 +90,7 @@ GET /api/auth/get-session
 Returns the current user session or `null`.
 
 **Success Response:**
+
 ```json
 {
   "user": {
@@ -107,7 +111,241 @@ Returns the current user session or `null`.
 
 ---
 
+## API Client Initialization
+
+Before making authenticated API requests, clients should check whether the initial setup is complete.
+
+1. Send `GET /api/setup/status`.
+2. Check the `setupComplete` field in the response. If it is `false`, complete the initial setup first.
+3. If it is `true`, save the `olgax-setup-complete` cookie returned by the endpoint.
+4. Sign in through Better Auth and save the `better-auth.session_token` cookie.
+5. Send both cookies with subsequent authenticated API requests.
+
+Clients should use a cookie jar or equivalent mechanism to retain and send cookies automatically.
+
+**Note:** The setup cookie only indicates that initial setup is complete. It does not authenticate the user. A valid Better Auth session is still required for protected endpoints.
+
 ## Products
+
+### GET /api/products
+
+Retrieve a paginated list of products.
+
+**Authentication:** Requires an authenticated session.
+
+**Query Parameters:**
+
+| Parameter         | Required | Default | Description                                           |
+| ----------------- | -------- | ------- | ----------------------------------------------------- |
+| `page`            | No       | `1`     | Page number (minimum 1).                              |
+| `limit`           | No       | `20`    | Number of products per page (minimum 1, maximum 100). |
+| `includeInactive` | No       | `false` | Set to `true` to include inactive products.           |
+
+By default, only active products are returned. Results are ordered by product name, then ID.
+
+**Success Response (200):**
+
+```json
+{
+  "products": [
+    {
+      "id": "clxyz...",
+      "name": "Keyboard",
+      "sku": "KB-001",
+      "barcode": null,
+      "price": 29.99,
+      "stock": 10,
+      "category": "Electronics",
+      "imageUrl": null,
+      "lowStockThreshold": 5,
+      "active": true
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 45,
+    "totalPages": 3
+  }
+}
+```
+
+**Error Responses:**
+
+- `400 Bad Request` — Invalid query parameters.
+- `401 Unauthorized` — No authenticated session.
+
+### POST /api/products
+
+Create a new product.
+
+**Authentication:** Requires an authenticated Admin session.
+
+**Request Body:**
+
+| Field               | Required | Description                                      |
+| ------------------- | -------- | ------------------------------------------------ |
+| `name`              | Yes      | Product name (1–200 characters).                 |
+| `price`             | Yes      | Product price (must be non-negative).            |
+| `sku`               | No       | Product SKU (maximum 100 characters).            |
+| `barcode`           | No       | Product barcode (maximum 100 characters).        |
+| `cost`              | No       | Product cost (must be non-negative).             |
+| `category`          | No       | Product category (maximum 100 characters).       |
+| `imageUrl`          | No       | Valid image URL.                                 |
+| `lowStockThreshold` | No       | Low-stock alert threshold (default: `5`).        |
+| `active`            | No       | Whether the product is active (default: `true`). |
+
+**Example Request:**
+
+```json
+{
+  "name": "Keyboard",
+  "sku": "KB-001",
+  "barcode": "123456789",
+  "price": 29.99,
+  "cost": 15,
+  "category": "Electronics",
+  "imageUrl": "https://example.com/keyboard.jpg",
+  "lowStockThreshold": 5,
+  "active": true
+}
+```
+
+**Note:** The `stock` field is not accepted. Inventory quantities must be managed through the existing stock and sales workflows.
+
+**Success Response (201):**
+
+Returns the created product. The initial stock defaults to `0`.
+
+```json
+{
+  "product": {
+    "id": "clxyz...",
+    "name": "Keyboard",
+    "sku": "KB-001",
+    "barcode": "123456789",
+    "price": 29.99,
+    "stock": 0,
+    "category": "Electronics",
+    "imageUrl": "https://example.com/keyboard.jpg",
+    "lowStockThreshold": 5,
+    "active": true
+  }
+}
+```
+
+**Error Responses:**
+
+- `400 Bad Request` — Invalid JSON or product data.
+- `401 Unauthorized` — No authenticated Admin session.
+- `409 Conflict` — A product with the same SKU or barcode already exists.
+- `500 Internal Server Error` — Unexpected server error.
+
+### GET /api/products/:id
+
+Retrieve a single product by its ID.
+
+**Authentication:** Requires an authenticated session.
+
+**Path Parameters:**
+
+| Parameter | Description     |
+| --------- | --------------- |
+| `id`      | The product ID. |
+
+**Success Response (200):**
+
+```json
+{
+  "product": {
+    "id": "clxyz...",
+    "name": "Keyboard",
+    "sku": "KB-001",
+    "barcode": null,
+    "price": 29.99,
+    "stock": 10,
+    "category": "Electronics",
+    "imageUrl": null,
+    "lowStockThreshold": 5,
+    "active": true
+  }
+}
+```
+
+**Error Responses:**
+
+- `401 Unauthorized` — No authenticated session.
+- `404 Not Found` — Product does not exist or is inactive.
+
+### PATCH /api/products/:id
+
+Update an existing product. Only the fields included in the request body are updated. Omitted fields remain unchanged.
+
+**Authentication:** Requires an authenticated Admin session.
+
+**Path Parameters:**
+
+| Parameter | Description     |
+| --------- | --------------- |
+| `id`      | The product ID. |
+
+**Request Body:**
+
+All fields are optional, but at least one valid field must be provided.
+
+| Field               | Description                                       |
+| ------------------- | ------------------------------------------------- |
+| `name`              | Product name (1–200 characters).                  |
+| `price`             | Product price (must be non-negative).             |
+| `sku`               | Product SKU (maximum 100 characters).             |
+| `barcode`           | Product barcode (maximum 100 characters).         |
+| `cost`              | Product cost (must be non-negative).              |
+| `category`          | Product category (maximum 100 characters).        |
+| `imageUrl`          | Valid image URL.                                  |
+| `lowStockThreshold` | Low-stock alert threshold (must be non-negative). |
+| `active`            | Whether the product is active.                    |
+
+**Note:** Admins can update inactive products by ID. Inactive products are not returned by the single-product GET endpoint.
+
+**Example Request:**
+
+```json
+{
+  "price": 34.99,
+  "active": false
+}
+```
+
+**Note:** The `stock` field is not accepted. Inventory quantities must be managed through the existing stock and sales workflows. Sending an empty request body is rejected.
+
+**Success Response (200):**
+
+Returns the updated product:
+
+```json
+{
+  "product": {
+    "id": "clxyz...",
+    "name": "Keyboard",
+    "sku": "KB-001",
+    "barcode": null,
+    "price": 34.99,
+    "stock": 10,
+    "category": "Electronics",
+    "imageUrl": null,
+    "lowStockThreshold": 5,
+    "active": false
+  }
+}
+```
+
+**Error Responses:**
+
+- `400 Bad Request` — Invalid JSON, invalid product data, or empty request body.
+- `401 Unauthorized` — No authenticated Admin session.
+- `404 Not Found` — Product does not exist.
+- `409 Conflict` — A product with the same SKU or barcode already exists.
+- `500 Internal Server Error` — Unexpected server error.
 
 ### GET /api/products/search
 
@@ -115,11 +353,12 @@ Search products by name, SKU, or barcode. Used by the POS product picker and bar
 
 **Query Parameters:**
 
-| Parameter | Required | Description |
-|---|---|---|
-| `q` | Yes | Search string — matched against name (case-insensitive contains), SKU (contains), and barcode (exact). |
+| Parameter | Required | Description                                                                                            |
+| --------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `q`       | Yes      | Search string — matched against name (case-insensitive contains), SKU (contains), and barcode (exact). |
 
 **Response:**
+
 ```json
 [
   {
@@ -127,7 +366,7 @@ Search products by name, SKU, or barcode. Used by the POS product picker and bar
     "name": "Americano",
     "sku": "BEV-001",
     "barcode": "12345678",
-    "price": 4.50,
+    "price": 4.5,
     "stock": 100
   }
 ]
@@ -145,12 +384,12 @@ List completed sales. Supports date range filtering and pagination.
 
 **Query Parameters:**
 
-| Parameter | Description |
-|---|---|
-| `from` | ISO date string — start of date range (inclusive) |
-| `to` | ISO date string — end of date range (inclusive) |
-| `limit` | Max results (default 100) |
-| `offset` | Pagination offset |
+| Parameter | Description                                       |
+| --------- | ------------------------------------------------- |
+| `from`    | ISO date string — start of date range (inclusive) |
+| `to`      | ISO date string — end of date range (inclusive)   |
+| `limit`   | Max results (default 100)                         |
+| `offset`  | Pagination offset                                 |
 
 **Response:** Array of sale objects including items, customer, and payment details.
 
@@ -161,21 +400,22 @@ List completed sales. Supports date range filtering and pagination.
 Creates a new completed sale. Called at checkout when the cashier confirms payment.
 
 **Body:**
+
 ```json
 {
   "items": [
-    { "productId": "...", "name": "Americano", "price": 4.50, "quantity": 2 },
-    { "productId": "...", "name": "Croissant",  "price": 3.00, "quantity": 1, "notes": "no butter" }
+    { "productId": "...", "name": "Americano", "price": 4.5, "quantity": 2 },
+    { "productId": "...", "name": "Croissant", "price": 3.0, "quantity": 1, "notes": "no butter" }
   ],
   "paymentMethod": "CASH",
-  "amountTendered": 20.00,
+  "amountTendered": 20.0,
   "paymentLines": [
-    { "method": "CASH", "amount": 10.00 },
-    { "method": "CARD", "amount": 2.00 }
+    { "method": "CASH", "amount": 10.0 },
+    { "method": "CARD", "amount": 2.0 }
   ],
   "tipAmount": 0,
   "taxRate": 0.16,
-  "discountAmount": 5.00,
+  "discountAmount": 5.0,
   "discountType": "fixed",
   "note": "Table 4",
   "customerId": "clxyz...",
@@ -189,11 +429,13 @@ Creates a new completed sale. Called at checkout when the cashier confirms payme
 - `loyaltyPointsUsed` — integer; converted to discount at the configured redemption rate
 
 **Success Response:**
+
 ```json
 { "ok": true, "saleId": "clxyz..." }
 ```
 
 **Error Response (400):**
+
 ```json
 { "error": { "fieldErrors": { "items": ["Required"] } } }
 ```
@@ -213,19 +455,22 @@ Downloads the sales list as a UTF-8 CSV file. Supports the same `from`/`to` quer
 Issues a full or partial refund on a completed sale. Updates the sale status to `REFUNDED`.
 
 **Body:**
+
 ```json
 {
-  "amount": 4.50,
+  "amount": 4.5,
   "reason": "Customer changed mind"
 }
 ```
 
 **Success Response:**
+
 ```json
 { "ok": true }
 ```
 
 **Error Responses:**
+
 ```json
 { "error": "Sale not found" }                         // 404
 { "error": "Sale is not in a refundable state" }      // 400
@@ -249,6 +494,7 @@ List all customers, ordered by name. Optionally filter with `?q=` search query.
 Create a new customer.
 
 **Body:**
+
 ```json
 {
   "name": "Jane Smith",
@@ -259,6 +505,7 @@ Create a new customer.
 ```
 
 **Success Response:**
+
 ```json
 { "ok": true, "id": "clxyz..." }
 ```
@@ -294,6 +541,7 @@ Returns groups of potential duplicate customer records, matched by name similari
 Merges two customer records into one, consolidating loyalty points and purchase history.
 
 **Body:**
+
 ```json
 {
   "keepId": "clxyz...",
@@ -336,6 +584,7 @@ The hold-order queue allows pausing a cart to serve another customer.
 Returns all currently held orders.
 
 **Response:**
+
 ```json
 [
   {
@@ -352,6 +601,7 @@ Returns all currently held orders.
 Save the current cart as a held order.
 
 **Body:**
+
 ```json
 {
   "label": "Table 3",
@@ -372,6 +622,7 @@ Delete a held order by ID. Pass `?id=` as a query parameter.
 Manually adjust loyalty points for a customer (admin operation).
 
 **Body:**
+
 ```json
 {
   "customerId": "clxyz...",
@@ -393,6 +644,7 @@ List stock adjustment records. Supports `?productId=` to filter by product.
 Record a manual stock adjustment (e.g. receiving stock, damage write-off).
 
 **Body:**
+
 ```json
 {
   "productId": "clxyz...",
@@ -413,6 +665,7 @@ Valid reasons: `RECEIVED`, `DAMAGED`, `THEFT`, `CORRECTION`, `OPENING_COUNT`.
 Returns public business settings (name, logo URL, currency, tax name, receipt footer). **No authentication required** — used to populate the login/setup screens.
 
 **Response:**
+
 ```json
 {
   "name": "My Coffee Shop",
@@ -440,12 +693,13 @@ Upload an image file (logo or product photo). Accepts `multipart/form-data`.
 
 **Form fields:**
 
-| Field | Description |
-|---|---|
+| Field  | Description                                  |
+| ------ | -------------------------------------------- |
 | `file` | Image file (JPEG, PNG, WebP, GIF — max 5 MB) |
-| `type` | `"logo"` or `"product"` |
+| `type` | `"logo"` or `"product"`                      |
 
 **Success Response:**
+
 ```json
 { "url": "/uploads/logo-1741430400000.png" }
 ```
@@ -460,21 +714,20 @@ Returns aggregated sales statistics. All calculations are server-side.
 
 **Query Parameters:**
 
-| Parameter | Description |
-|---|---|
-| `from` | ISO date — start of period |
-| `to` | ISO date — end of period |
+| Parameter | Description                |
+| --------- | -------------------------- |
+| `from`    | ISO date — start of period |
+| `to`      | ISO date — end of period   |
 
 **Response:**
+
 ```json
 {
   "totalRevenue": 1234.56,
   "totalSales": 42,
   "averageOrderValue": 29.39,
-  "paymentBreakdown": { "CASH": 800.00, "CARD": 400.00, "OTHER": 34.56 },
-  "topProducts": [
-    { "name": "Americano", "quantity": 120, "revenue": 540.00 }
-  ]
+  "paymentBreakdown": { "CASH": 800.0, "CARD": 400.0, "OTHER": 34.56 },
+  "topProducts": [{ "name": "Americano", "quantity": 120, "revenue": 540.0 }]
 }
 ```
 
@@ -487,6 +740,7 @@ Returns aggregated sales statistics. All calculations are server-side.
 Returns database connectivity status. Used by the setup wizard and monitoring tools.
 
 **Response:**
+
 ```json
 { "ok": true, "db": true }
 ```
@@ -495,7 +749,7 @@ Returns database connectivity status. Used by the setup wizard and monitoring to
 
 ## Setup Wizard API
 
-These endpoints are only accessible during the initial setup flow (before `setupComplete = true` in the database). They are blocked or redirected after setup is complete.
+These endpoints support the initial setup flow. `GET /api/setup/status` remains accessible after setup is complete and can be used by API clients to check the setup state and obtain the `olgax-setup-complete` cookie if it is missing. The remaining setup endpoints are restricted once setup is complete.
 
 ---
 
@@ -504,6 +758,7 @@ These endpoints are only accessible during the initial setup flow (before `setup
 Probes the database connection and returns the current setup state. Called by the setup wizard on load to determine which steps to show.
 
 **Response:**
+
 ```json
 {
   "envOk": true,
@@ -516,15 +771,15 @@ Probes the database connection and returns the current setup state. Called by th
 }
 ```
 
-| Field | Type | Description |
-|---|---|---|
-| `envOk` | boolean | `true` if `DATABASE_URL` and `BETTER_AUTH_SECRET` are set |
-| `dbConnected` | boolean | `true` if a TCP connection to Postgres was established |
-| `dbInitialized` | boolean | `true` if Prisma migrations have been applied |
-| `hasAdmin` | boolean | `true` if at least one user with `role = ADMIN` exists |
-| `setupComplete` | boolean | `true` if `BusinessSettings.setupComplete = true` in the DB |
-| `missingEnv` | string[] | List of missing required environment variable names |
-| `dbError` | string \| null | Human-readable database error message if connection failed |
+| Field           | Type           | Description                                                 |
+| --------------- | -------------- | ----------------------------------------------------------- |
+| `envOk`         | boolean        | `true` if `DATABASE_URL` and `BETTER_AUTH_SECRET` are set   |
+| `dbConnected`   | boolean        | `true` if a TCP connection to Postgres was established      |
+| `dbInitialized` | boolean        | `true` if Prisma migrations have been applied               |
+| `hasAdmin`      | boolean        | `true` if at least one user with `role = ADMIN` exists      |
+| `setupComplete` | boolean        | `true` if `BusinessSettings.setupComplete = true` in the DB |
+| `missingEnv`    | string[]       | List of missing required environment variable names         |
+| `dbError`       | string \| null | Human-readable database error message if connection failed  |
 
 If `setupComplete` is `true`, this endpoint also sets the `olgax-setup-complete` cookie to heal any client state where the cookie was missing.
 
@@ -537,11 +792,13 @@ Runs `prisma migrate deploy` programmatically to initialize / apply database mig
 **Body:** empty `{}`
 
 **Success Response:**
+
 ```json
 { "ok": true }
 ```
 
 **Error Response (403):**
+
 ```json
 { "error": "Setup already complete" }
 ```
@@ -553,6 +810,7 @@ Runs `prisma migrate deploy` programmatically to initialize / apply database mig
 Creates the first admin user account.
 
 **Body:**
+
 ```json
 {
   "name": "Store Owner",
@@ -562,11 +820,13 @@ Creates the first admin user account.
 ```
 
 **Success Response:**
+
 ```json
 { "ok": true }
 ```
 
 **Error Responses:**
+
 ```json
 { "error": "Setup already complete" }       // 403 — setup is done
 { "error": "Admin already exists" }          // 409 — another admin exists
@@ -580,6 +840,7 @@ Creates the first admin user account.
 Saves business settings and marks setup as complete. Also sets the `olgax-setup-complete` cookie so the middleware knows setup is done without a DB round-trip on every request.
 
 **Body:**
+
 ```json
 {
   "businessName": "My Coffee Shop",
@@ -592,11 +853,13 @@ Saves business settings and marks setup as complete. Also sets the `olgax-setup-
 ```
 
 **Success Response (sets `olgax-setup-complete` cookie):**
+
 ```json
 { "ok": true }
 ```
 
 **Error Response (403):**
+
 ```json
 { "error": "Setup already complete" }
 ```
@@ -610,6 +873,7 @@ Saves business settings and marks setup as complete. Also sets the `olgax-setup-
 Retrieve a list of all users. **Requires Admin role.**
 
 **Success Response:**
+
 ```json
 {
   "users": [
@@ -632,6 +896,7 @@ Retrieve a list of all users. **Requires Admin role.**
 Create a new user account. **Requires Admin role.**
 
 **Body:**
+
 ```json
 {
   "name": "Cashier User",
@@ -642,6 +907,7 @@ Create a new user account. **Requires Admin role.**
 ```
 
 **Success Response (201 Created):**
+
 ```json
 {
   "user": {
@@ -661,6 +927,7 @@ Create a new user account. **Requires Admin role.**
 Update another user's details. **Requires Admin role.**
 
 **Body:**
+
 ```json
 {
   "name": "Updated Name",
@@ -670,6 +937,7 @@ Update another user's details. **Requires Admin role.**
 ```
 
 **Success Response:**
+
 ```json
 {
   "id": "clxyz...",
@@ -689,6 +957,7 @@ Delete a user account. **Requires Admin role.**
 > Note: You cannot delete your own account, nor can you delete the last Admin account.
 
 **Success Response:**
+
 ```json
 {
   "ok": true
@@ -702,6 +971,7 @@ Delete a user account. **Requires Admin role.**
 Update the currently logged-in user's profile details. **Requires an authenticated session.**
 
 **Body:**
+
 ```json
 {
   "name": "New Name",
@@ -710,6 +980,7 @@ Update the currently logged-in user's profile details. **Requires an authenticat
 ```
 
 **Success Response:**
+
 ```json
 {
   "user": {
@@ -729,6 +1000,7 @@ Update the currently logged-in user's profile details. **Requires an authenticat
 Change the currently logged-in user's password. **Requires an authenticated session.**
 
 **Body:**
+
 ```json
 {
   "currentPassword": "oldPassword123",
@@ -737,6 +1009,7 @@ Change the currently logged-in user's password. **Requires an authenticated sess
 ```
 
 **Success Response:**
+
 ```json
 {
   "message": "Password changed successfully"
@@ -747,7 +1020,7 @@ Change the currently logged-in user's password. **Requires an authenticated sess
 
 ## Error Format
 
-All API errors follow this structure:
+Most API errors follow this structure:
 
 ```json
 {
@@ -755,8 +1028,23 @@ All API errors follow this structure:
 }
 ```
 
+Validation errors from product creation and update endpoints may include structured details:
+
+```json
+{
+  "error": {
+    "formErrors": [],
+    "fieldErrors": {
+      "name": ["Name is required"]
+    }
+  }
+}
+```
+
 HTTP status codes used:
+
 - `200` — success
+- `201` — resource created
 - `400` — bad request / validation error
 - `401` — authentication required
 - `403` — forbidden (e.g. setup already complete, insufficient role)
