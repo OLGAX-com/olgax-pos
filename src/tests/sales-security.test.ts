@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { escapeCsvCell } from "@/lib/csv";
+import { useCartStore } from "@/store/cart";
 import {
   computeSaleTotals,
   resolveEffectiveTaxRate,
@@ -169,28 +170,85 @@ describe("POST /api/sales server-side enforcement", () => {
     mockTransaction.mockImplementation(async (cb) => cb(mockTx));
   });
 
-  it("ignores tampered client item price and uses DB Product.price and BusinessSettings.taxRate", async () => {
+  it("returns 409 PRICE_CHANGED when client price is stale or tampered, and ignores client price when omitted", async () => {
     mockGetSession.mockResolvedValue({
       user: { id: "cashier-1", role: "CASHIER" },
     });
 
-    const req = new NextRequest("http://localhost/api/sales", {
+    // Stale/tampered price triggers 409 reconciliation with authoritative DB price
+    const staleReq = new NextRequest("http://localhost/api/sales", {
       method: "POST",
       body: JSON.stringify({
-        items: [{ productId: "prod-1", name: "Free Coffee", price: 0, quantity: 2 }],
+        items: [{ productId: "prod-1", name: "Free Coffee", price: 1, quantity: 1 }],
+        paymentMethod: "CASH",
+        amountTendered: 1,
+      }),
+    });
+
+    const staleRes = await createSale(staleReq);
+    expect(staleRes.status).toBe(409);
+    const staleJson = await staleRes.json();
+    expect(staleJson.code).toBe("PRICE_CHANGED");
+    expect(staleJson.updatedItems).toEqual([
+      {
+        productId: "prod-1",
+        name: "Coffee",
+        price: 12.5,
+        submittedPrice: 1,
+      },
+    ]);
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
+
+    // When price is omitted, authoritative DB Product.price and BusinessSettings.taxRate are used
+    const validReq = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 2 }],
         paymentMethod: "CARD",
       }),
     });
 
-    const res = await createSale(req);
-    expect(res.status).toBe(201);
-    const json = await res.json();
+    const validRes = await createSale(validReq);
+    expect(validRes.status).toBe(201);
+    const json = await validRes.json();
     expect(json.sale.subtotal).toBe(25);
     expect(json.sale.taxRate).toBe(0.1);
     expect(json.sale.taxAmount).toBe(2.5);
     expect(json.sale.total).toBe(27.5);
     expect(json.sale.items[0].name).toBe("Coffee");
     expect(json.sale.items[0].price).toBe(12.5);
+  });
+
+  it("rejects underpaid CASH and split-tender sales with 400", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+
+    const cashReq = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", price: 12.5, quantity: 1 }],
+        paymentMethod: "CASH",
+        amountTendered: 1,
+      }),
+    });
+    const cashRes = await createSale(cashReq);
+    expect(cashRes.status).toBe(400);
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
+
+    const splitReq = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", price: 12.5, quantity: 1 }],
+        paymentLines: [
+          { method: "CASH", amount: 5 },
+          { method: "CARD", amount: 5 },
+        ],
+      }),
+    });
+    const splitRes = await createSale(splitReq);
+    expect(splitRes.status).toBe(400);
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
   });
 
   it("blocks cashier from overriding store tax rate with 403", async () => {
@@ -203,6 +261,7 @@ describe("POST /api/sales server-side enforcement", () => {
       body: JSON.stringify({
         items: [{ productId: "prod-1", price: 12.5, quantity: 1 }],
         taxRate: 0,
+        amountTendered: 12.5,
       }),
     });
 
@@ -221,6 +280,7 @@ describe("POST /api/sales server-side enforcement", () => {
       body: JSON.stringify({
         items: [{ productId: "prod-1", price: 12.5, quantity: 1 }],
         taxRate: 0,
+        amountTendered: 12.5,
       }),
     });
 
@@ -291,6 +351,7 @@ describe("POST /api/sales server-side enforcement", () => {
         discountAmount: 10,
         customerId: "cust-1",
         loyaltyPointsUsed: 1000,
+        amountTendered: 0,
       }),
     });
 
@@ -300,6 +361,26 @@ describe("POST /api/sales server-side enforcement", () => {
       where: { id: "cust-1", loyaltyPoints: { gte: 250 } },
       data: { loyaltyPoints: { decrement: 250 } },
     });
+    expect(mockFire).toHaveBeenCalledWith(
+      "onSaleComplete",
+      expect.objectContaining({
+        loyaltyPointsUsed: 250,
+      })
+    );
+  });
+
+  it("syncs stale cart prices in useCartStore via syncItemPrices", () => {
+    useCartStore.getState().clearCart();
+    useCartStore.getState().addItem({
+      productId: "prod-1",
+      name: "Old Coffee",
+      price: 1,
+      stock: 10,
+    });
+    useCartStore.getState().syncItemPrices([{ productId: "prod-1", name: "Coffee", price: 12.5 }]);
+    const item = useCartStore.getState().items[0];
+    expect(item.price).toBe(12.5);
+    expect(item.name).toBe("Coffee");
   });
 
   it("rejects with 400 when atomic loyalty decrement fails due to concurrent overdraw", async () => {

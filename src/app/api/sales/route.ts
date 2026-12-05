@@ -3,13 +3,16 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { pluginRegistry } from "@/lib/plugins";
+import { serialize } from "@/lib/serialize";
 import {
   computeSaleTotals,
   resolveEffectiveTaxRate,
   roundCurrency,
   SaleHttpError,
   saleSchema,
+  validatePaymentCoverage,
   type PricedSaleItem,
+  type UpdatedCartItemPrice,
 } from "@/lib/sale-pricing";
 
 export async function POST(req: NextRequest) {
@@ -52,10 +55,14 @@ export async function POST(req: NextRequest) {
       ? paymentLines.reduce((s, p) => s + p.amount, 0)
       : (amountTendered ?? 0);
 
-  let sale;
+  let txResult: {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    created: any;
+    appliedLoyaltyPoints: number;
+  };
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    sale = await prisma.$transaction(async (tx: any) => {
+    txResult = await prisma.$transaction(async (tx: any) => {
       // Look up authoritative product prices inside the transaction
       const productIds = [...new Set(items.map((i) => i.productId))];
       const dbProducts: Array<{
@@ -68,12 +75,21 @@ export async function POST(req: NextRequest) {
       });
       const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
+      const changedItems: UpdatedCartItemPrice[] = [];
       const pricedItems: PricedSaleItem[] = items.map((item) => {
         const product = productMap.get(item.productId);
         if (!product) {
           throw new SaleHttpError(`Product not found or inactive: ${item.productId}`, 400);
         }
         const unitPrice = parseFloat(product.price.toString());
+        if (item.price !== undefined && Math.abs(item.price - unitPrice) > 0.005) {
+          changedItems.push({
+            productId: product.id,
+            name: product.name,
+            price: unitPrice,
+            submittedPrice: item.price,
+          });
+        }
         return {
           productId: product.id,
           name: product.name,
@@ -83,6 +99,14 @@ export async function POST(req: NextRequest) {
           notes: item.notes,
         };
       });
+
+      if (changedItems.length > 0) {
+        throw new SaleHttpError(
+          "One or more item prices changed since being added to the cart",
+          409,
+          { code: "PRICE_CHANGED", updatedItems: changedItems }
+        );
+      }
 
       // Look up authoritative BusinessSettings (tax rate + loyalty config)
       const settings = await tx.businessSettings.findUnique({
@@ -152,6 +176,13 @@ export async function POST(req: NextRequest) {
               Math.round(appliedLoyaltyDiscount * loyaltySettings.redeemValue)
             )
           : 0;
+
+      validatePaymentCoverage({
+        paymentMethod: effectiveMethod,
+        amountTendered,
+        paymentLines,
+        total,
+      });
 
       const changeDue =
         effectiveMethod === "CASH" || paymentLines?.some((p) => p.method === "CASH")
@@ -244,14 +275,19 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      return created;
+      return { created, appliedLoyaltyPoints };
     });
   } catch (err) {
     if (err instanceof SaleHttpError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+      return NextResponse.json(
+        { error: err.message, ...(err.details ?? {}) },
+        { status: err.status }
+      );
     }
     throw err;
   }
+
+  const { created: sale, appliedLoyaltyPoints } = txResult;
 
   // Fire plugin hook (non-blocking — errors are caught inside fire())
   pluginRegistry
@@ -275,11 +311,11 @@ export async function POST(req: NextRequest) {
       ),
       customerId: sale.customerId ?? null,
       paymentMethod: sale.paymentMethod,
-      loyaltyPointsUsed: loyaltyPointsUsed || 0,
+      loyaltyPointsUsed: appliedLoyaltyPoints,
     })
     .catch(() => {
       /* handled inside fire() */
     });
 
-  return NextResponse.json({ sale }, { status: 201 });
+  return NextResponse.json({ sale: serialize(sale) }, { status: 201 });
 }

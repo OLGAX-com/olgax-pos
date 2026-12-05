@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useSettings, useFormatCurrency } from "@/contexts/settings-context";
 import { Minus, Plus, Trash2, ClipboardList, MessageSquarePlus } from "lucide-react";
 import { ProductSearch } from "./product-search";
-import { PaymentPanel } from "./payment-panel";
+import { PaymentPanel, type CompletedSalePayload } from "./payment-panel";
 import { CustomerCapture, type CustomerSummary } from "./customer-capture";
 import { HeldOrdersModal } from "./held-orders-modal";
 import { VoidItemModal } from "./void-item-modal";
@@ -79,9 +79,6 @@ export function POSScreen() {
     taxAmount,
     total,
     clearCart,
-    amountTendered,
-    paymentMethod,
-    paymentLines,
     tipAmount,
   } = useCartStore();
 
@@ -89,7 +86,6 @@ export function POSScreen() {
   const disc = discountValue();
   const tax = taxAmount(taxRate);
   const tot = total(taxRate);
-  const change = Math.max(0, (amountTendered ?? 0) - tot);
 
   // Auto-switch to cart tab on mobile whenever a new item is added
   useEffect(() => {
@@ -111,27 +107,28 @@ export function POSScreen() {
     );
   }
 
-  function handleSaleComplete(saleId: string) {
+  function handleSaleComplete(sale: CompletedSalePayload) {
+    const tip = Number(sale.tipAmount ?? 0);
     const data: ReceiptData = {
-      saleId,
+      saleId: sale.id,
       customerName: customer?.name || undefined,
-      items: items.map((i) => ({
+      items: sale.items.map((i) => ({
         name: i.name,
         quantity: i.quantity,
-        price: i.price,
-        total: i.price * i.quantity,
+        price: Number(i.price),
+        total: Number(i.total),
         notes: i.notes || undefined,
       })),
-      subtotal: sub,
-      discountAmount: disc,
-      taxAmount: tax,
-      tipAmount: tipAmount > 0 ? tipAmount : undefined,
-      total: tot,
-      paymentMethod,
-      paymentLines: paymentLines.length > 0 ? paymentLines : undefined,
-      amountTendered: amountTendered ?? 0,
-      changeDue: change,
-      createdAt: new Date(),
+      subtotal: Number(sale.subtotal),
+      discountAmount: Number(sale.discountAmount),
+      taxAmount: Number(sale.taxAmount),
+      tipAmount: tip > 0 ? tip : undefined,
+      total: Number(sale.total),
+      paymentMethod: sale.paymentMethod,
+      paymentLines: sale.paymentLines && sale.paymentLines.length > 0 ? sale.paymentLines : undefined,
+      amountTendered: sale.amountTendered != null ? Number(sale.amountTendered) : 0,
+      changeDue: sale.changeDue != null ? Number(sale.changeDue) : 0,
+      createdAt: sale.createdAt ? new Date(sale.createdAt) : new Date(),
     };
     setReceiptData(data);
     clearCart();

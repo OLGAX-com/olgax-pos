@@ -2,12 +2,21 @@ import { z } from "zod";
 
 export class SaleHttpError extends Error {
   readonly status: number;
+  readonly details?: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, details?: Record<string, unknown>) {
     super(message);
     this.name = "SaleHttpError";
     this.status = status;
+    this.details = details;
   }
+}
+
+export interface UpdatedCartItemPrice {
+  productId: string;
+  name: string;
+  price: number;
+  submittedPrice: number;
 }
 
 export const saleSchema = z
@@ -123,4 +132,31 @@ export function computeSaleTotals(input: SaleTotalsInput): SaleTotalsResult {
     taxAmount,
     total,
   };
+}
+
+export interface PaymentCoverageInput {
+  paymentMethod: "CASH" | "CARD" | "OTHER";
+  amountTendered?: number;
+  paymentLines?: Array<{ method: "CASH" | "CARD" | "OTHER"; amount: number }>;
+  total: number;
+}
+
+/**
+ * Ensure cash or split-tender payments cover the authoritative sale total.
+ */
+export function validatePaymentCoverage(input: PaymentCoverageInput): void {
+  if (input.paymentLines && input.paymentLines.length > 0) {
+    const paidTotal = roundCurrency(input.paymentLines.reduce((sum, line) => sum + line.amount, 0));
+    if (paidTotal + 0.005 < input.total) {
+      throw new SaleHttpError("Insufficient payment amount for split tender", 400);
+    }
+    return;
+  }
+
+  if (input.paymentMethod === "CASH") {
+    const tendered = input.amountTendered !== undefined ? roundCurrency(input.amountTendered) : 0;
+    if (input.amountTendered === undefined || tendered + 0.005 < input.total) {
+      throw new SaleHttpError("Insufficient cash tendered", 400);
+    }
+  }
 }

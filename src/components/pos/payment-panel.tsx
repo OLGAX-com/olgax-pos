@@ -7,11 +7,32 @@ import { useFormatCurrency } from "@/contexts/settings-context";
 import { useRouter } from "next/navigation";
 import { PauseCircle, ClipboardList, SplitSquareHorizontal, X, Percent, RotateCcw, Star } from "lucide-react";
 
+export interface CompletedSalePayload {
+  id: string;
+  items: Array<{
+    name: string;
+    quantity: number;
+    price: number | string;
+    total: number | string;
+    notes?: string | null;
+  }>;
+  subtotal: number | string;
+  discountAmount: number | string;
+  taxAmount: number | string;
+  tipAmount?: number | string | null;
+  total: number | string;
+  paymentMethod: string;
+  paymentLines?: Array<{ method: string; amount: number }>;
+  amountTendered?: number | string | null;
+  changeDue?: number | string | null;
+  createdAt?: string | Date;
+}
+
 interface PaymentPanelProps {
   taxRate: number;
   onClear: () => void;
-  /** Called with the new sale ID after a successful sale â€” triggers receipt */
-  onSaleComplete?: (saleId: string) => void;
+  /** Called with the authoritative sale record after checkout — triggers receipt */
+  onSaleComplete?: (sale: CompletedSalePayload) => void;
   /** Open the heldâ€‘orders modal */
   onHoldOrders?: () => void;
   /** Optional customer to attach to the sale */
@@ -54,6 +75,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     setTaxRate,
     loyaltyPointsUsed,
     setLoyaltyPointsUsed,
+    syncItemPrices,
   } = useCartStore();
 
   const [loading, setLoading] = useState(false);
@@ -151,6 +173,9 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       if (splitMode && paymentLines.length > 0) {
         body.paymentLines = paymentLines;
       } else {
+        if (paymentMethod === "CASH" && amountTendered > 0 && amountTendered + 0.005 < tot) {
+          throw new Error("Amount tendered is less than the total");
+        }
         body.paymentMethod = paymentMethod;
         if (paymentMethod === "CASH") body.amountTendered = amountTendered || tot;
       }
@@ -163,14 +188,18 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
 
       if (!res.ok) {
         const resp = await res.json();
-        throw new Error(resp.error ?? "Failed to complete sale");
+        if (res.status === 409 && resp.code === "PRICE_CHANGED" && Array.isArray(resp.updatedItems)) {
+          syncItemPrices(resp.updatedItems);
+          throw new Error("Product prices changed in catalog. Cart updated — please review the new total and confirm payment.");
+        }
+        throw new Error(typeof resp.error === "string" ? resp.error : "Failed to complete sale");
       }
 
       const resp = await res.json();
-      const saleId: string = resp.sale?.id ?? "";
+      const sale: CompletedSalePayload | undefined = resp.sale;
 
-      if (onSaleComplete) {
-        onSaleComplete(saleId);
+      if (onSaleComplete && sale) {
+        onSaleComplete(sale);
       } else {
         onClear();
       }
