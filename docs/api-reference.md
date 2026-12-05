@@ -9,6 +9,7 @@ Internal REST API endpoints used by the Olgax POS application. These are not a p
 ## Table of Contents
 
 - [Authentication (Better Auth)](#authentication-better-auth)
+- [API Client Initialization](#api-client-initialization)
 - [Products](#products)
 - [Sales](#sales)
 - [Customers](#customers)
@@ -109,6 +110,20 @@ Returns the current user session or `null`.
 ---
 
 ---
+
+## API Client Initialization
+
+Before making authenticated API requests, clients should check whether the initial setup is complete.
+
+1. Send `GET /api/setup/status`.
+2. Check the `setupComplete` field in the response. If it is `false`, complete the initial setup first.
+3. If it is `true`, save the `olgax-setup-complete` cookie returned by the endpoint.
+4. Sign in through Better Auth and save the `better-auth.session_token` cookie.
+5. Send both cookies with subsequent authenticated API requests.
+
+Clients should use a cookie jar or equivalent mechanism to retain and send cookies automatically.
+
+**Note:** The setup cookie only indicates that initial setup is complete. It does not authenticate the user. A valid Better Auth session is still required for protected endpoints.
 
 ## Products
 
@@ -734,7 +749,7 @@ Returns database connectivity status. Used by the setup wizard and monitoring to
 
 ## Setup Wizard API
 
-These endpoints are only accessible during the initial setup flow (before `setupComplete = true` in the database). They are blocked or redirected after setup is complete.
+These endpoints support the initial setup flow. `GET /api/setup/status` remains accessible after setup is complete and can be used by API clients to check the setup state and obtain the `olgax-setup-complete` cookie if it is missing. The remaining setup endpoints are restricted once setup is complete.
 
 ---
 
