@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
+import { requireApiAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 
 export async function POST(req: Request) {
+  const { error } = await requireApiAdmin();
+  if (error) return error;
+
   try {
     const body = await req.json();
     const { keepId, mergeId } = body as { keepId: string; mergeId: string };

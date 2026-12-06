@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
+import { requireAdminPage } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { serialize } from "@/lib/serialize";
 import { formatCurrency as formatCurrencyBase } from "@/lib/utils";
@@ -24,6 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductDetailPage({ params }: Props) {
   noStore();
+  await requireAdminPage();
   const { id } = await params;
   const businessSettings = await prisma.businessSettings.findUnique({ where: { id: "singleton" } }).catch(() => null);
   const formatCurrency = (amount: number | string) =>

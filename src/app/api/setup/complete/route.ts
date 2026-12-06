@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { checkSetupMutationGuard } from "@/lib/setup-guard";
 
 const schema = z.object({
   businessName: z.string().min(1, "Business name is required").max(100),
@@ -11,31 +13,30 @@ const schema = z.object({
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  // Guard: only allow if setup not yet complete
-  try {
-    const { prisma } = await import("@/lib/db");
-    const existing = await prisma.businessSettings.findUnique({
-      where: { id: "singleton" },
-      select: { setupComplete: true },
-    });
-    if (existing?.setupComplete) {
-      return NextResponse.json({ error: "Setup already complete" }, { status: 403 });
-    }
-  } catch {
-    // DB not ready
+  const guard = await checkSetupMutationGuard({ requireSchema: true });
+  if (!guard.allowed) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
   const body = await request.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
   }
 
-  const { businessName, currency, currencyDecimals, taxRate, taxName, receiptFooter } = parsed.data;
+  const {
+    businessName,
+    currency,
+    currencyDecimals,
+    taxRate,
+    taxName,
+    receiptFooter,
+  } = parsed.data;
 
   try {
-    const { prisma } = await import("@/lib/db");
-
     await prisma.businessSettings.upsert({
       where: { id: "singleton" },
       create: {
@@ -60,12 +61,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
 
     const response = NextResponse.json({ ok: true });
-    // Set a cookie so middleware knows setup is complete without a DB round-trip
+    // Cookie acts as a fast Edge hint; authoritative state lives in DB.
     response.cookies.set("olgax-setup-complete", "1", {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 365, // 1 year
+      maxAge: 60 * 60 * 24 * 365,
     });
     return response;
   } catch (err) {

@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireApiAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { escapeCsvCell } from "@/lib/csv";
 
 export async function GET(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { error } = await requireApiAdmin(request.headers);
+  if (error) return error;
 
   const { searchParams } = new URL(request.url);
   const from = searchParams.get("from");

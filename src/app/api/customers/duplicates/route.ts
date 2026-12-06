@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireApiAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { serialize } from "@/lib/serialize";
 
 // GET /api/customers/duplicates
 // Returns groups of customers that share the same phone number (non-null)
 export async function GET() {
+  const { error } = await requireApiAdmin();
+  if (error) return error;
+
   try {
     // Find phone numbers that appear more than once
     const phoneCounts = await prisma.customer.groupBy({

@@ -8,9 +8,11 @@
  *   cloudflare_r2 / s3 – AWS S3-compatible (credentials stored in DB settings)
  */
 
+import dns from "node:dns/promises";
 import path from "path";
 import { mkdir, writeFile } from "fs/promises";
 import { prisma } from "./db";
+import { isPrivateIpAddress, validateStorageEndpoint } from "./security";
 
 export interface UploadResult {
   url: string;
@@ -99,11 +101,21 @@ async function uploadS3Compatible(
   contentType: string,
   config: S3Config
 ): Promise<UploadResult> {
+  let safeEndpoint: string | undefined;
+  if (config.endpoint) {
+    const parsedUrl = validateStorageEndpoint(config.endpoint);
+    const records = await dns.lookup(parsedUrl.hostname, { all: true });
+    if (records.some((r) => isPrivateIpAddress(r.address))) {
+      throw new Error("Storage endpoint resolves to a private or local IP");
+    }
+    safeEndpoint = parsedUrl.toString();
+  }
+
   const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");
 
   const client = new S3Client({
     region: config.region,
-    ...(config.endpoint ? { endpoint: config.endpoint } : {}),
+    ...(safeEndpoint ? { endpoint: safeEndpoint } : {}),
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,

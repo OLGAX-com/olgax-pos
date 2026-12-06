@@ -6,6 +6,12 @@ import type { NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/api/auth", "/setup", "/api/setup", "/api/ping"];
 
+function hasPlausibleSessionToken(value: string | undefined): boolean {
+  if (!value) return false;
+  const dotIdx = value.indexOf(".");
+  return dotIdx > 0 && dotIdx < value.length - 1;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -45,11 +51,15 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/setup", request.url));
   }
 
-  // Check auth via session cookie – no DB round-trip needed in Edge runtime.
-  // Better Auth uses "better-auth.session_token" (or __Secure- prefixed on HTTPS).
+  // Check auth via structurally valid Better Auth session token cookie (`<token>.<signature>`).
+  // Authoritative cryptographic verification & RBAC run in Server Components, Actions, and API routes.
   const hasSession =
-    !!request.cookies.get("better-auth.session_token")?.value ||
-    !!request.cookies.get("__Secure-better-auth.session_token")?.value;
+    hasPlausibleSessionToken(
+      request.cookies.get("better-auth.session_token")?.value,
+    ) ||
+    hasPlausibleSessionToken(
+      request.cookies.get("__Secure-better-auth.session_token")?.value,
+    );
 
   // If authenticated user tries to access /login, redirect to /pos
   if (hasSession && pathname === "/login") {

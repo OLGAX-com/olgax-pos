@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { createInternalUser } from "@/lib/create-user";
 import { prisma } from "@/lib/db";
 
 // ---- Schemas ----
@@ -69,25 +70,7 @@ export async function createUserAction(data: z.infer<typeof createUserSchema>) {
       return { error: "User with this email already exists" };
     }
 
-    // Call Better Auth server-side API to create user.
-    // In Better Auth v1, auth.api is typed dynamically based on plugins.
-    // If TypeScript fails to resolve the types, cast to any is avoided by using standard call.
-    await auth.api.signUpEmail({
-      body: { name, email, password },
-    });
-
-    // Update user role
-    const user = await prisma.user.update({
-      where: { email },
-      data: { role },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        createdAt: true,
-      },
-    });
+    const user = await createInternalUser({ name, email, password, role });
 
     revalidatePath("/settings/users");
     return { success: true, user };

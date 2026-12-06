@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireApiAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 
@@ -12,8 +11,8 @@ const updateSchema = z.object({
 });
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { error } = await requireApiAdmin(req.headers);
+  if (error) return error;
 
   const { id } = await params;
   if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
@@ -45,8 +44,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { error } = await requireApiAdmin(req.headers);
+  if (error) return error;
 
   const { id } = await params;
   if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });

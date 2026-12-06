@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiAuth } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 
 // Explicit field allow-list — never expose cost, supplierId, or timestamps
@@ -24,6 +25,9 @@ function parseLimit(req: NextRequest): number {
 }
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireApiAuth(req.headers);
+  if (error) return error;
+
   const q = req.nextUrl.searchParams.get("q") ?? "";
   const take = parseLimit(req);
 
