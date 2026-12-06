@@ -11,9 +11,7 @@ interface SetupStatus {
   dbError?: string;
 }
 
-export async function GET(
-  request: NextRequest,
-): Promise<NextResponse<SetupStatus>> {
+export async function GET(request: NextRequest): Promise<NextResponse> {
   const hasSetupCookie =
     request.cookies.get("olgax-setup-complete")?.value === "1";
 
@@ -33,6 +31,23 @@ export async function GET(
   }
 
   const probe = await probeSetupDatabase(process.env.DATABASE_URL!);
+
+  const nextParam = request.nextUrl.searchParams.get("next");
+  const safeNext = nextParam === "/login" ? "/login" : null;
+
+  if (probe.setupComplete && safeNext) {
+    const redirectRes = new NextResponse(null, {
+      status: 307,
+      headers: { Location: safeNext },
+    });
+    redirectRes.cookies.set("olgax-setup-complete", "1", {
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 31536000,
+      path: "/",
+    });
+    return redirectRes;
+  }
 
   // Do not expose raw DB error details once setup has completed or cookie is set
   const response = NextResponse.json({

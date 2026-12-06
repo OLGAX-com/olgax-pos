@@ -15,7 +15,7 @@ export default async function SetupPage() {
   if (dbUrl) {
     const probe = await probeSetupDatabase(dbUrl);
     if (probe.setupComplete) {
-      redirect("/login");
+      redirect("/api/setup/status?next=/login");
     }
     // Fail closed if the setup cookie is present but the DB probe failed
     if (!probe.connected && hasSetupCookie) {
