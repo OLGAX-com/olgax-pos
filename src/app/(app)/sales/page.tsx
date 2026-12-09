@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { unstable_noStore as noStore } from "next/cache";
 import { getTranslations } from "next-intl/server";
+import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { serialize } from "@/lib/serialize";
 import { SalesTable } from "@/components/sales/sales-table";
@@ -13,6 +15,8 @@ export const metadata: Metadata = { title: "Sales" };
 export default async function SalesPage() {
   noStore();
   const t = await getTranslations("sales");
+  const session = await auth.api.getSession({ headers: await headers() });
+  const isAdmin = session?.user?.role === "ADMIN";
 
   let sales;
   try {
@@ -30,7 +34,7 @@ export default async function SalesPage() {
     <div className="p-4 sm:p-6 space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <SalesExportButton />
+        {isAdmin && <SalesExportButton />}
       </div>
       <SalesTable sales={sales} />
     </div>

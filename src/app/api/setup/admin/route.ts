@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { createInternalUser } from "@/lib/create-user";
+import { prisma } from "@/lib/db";
+import { checkSetupMutationGuard } from "@/lib/setup-guard";
 
 const schema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -8,53 +11,35 @@ const schema = z.object({
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  // Guard: only allow if setup not yet complete
-  try {
-    const { prisma } = await import("@/lib/db");
-    const settings = await prisma.businessSettings.findUnique({
-      where: { id: "singleton" },
-      select: { setupComplete: true },
-    });
-    if (settings?.setupComplete) {
-      return NextResponse.json({ error: "Setup already complete" }, { status: 403 });
-    }
-    // Also ensure no admin exists
-    const adminCount = await prisma.user.count({ where: { role: "ADMIN" } });
-    if (adminCount > 0) {
-      return NextResponse.json({ error: "An admin account already exists" }, { status: 409 });
-    }
-  } catch {
-    // Table doesn't exist yet or DB not reachable — proceed; Prisma errors are
-    // expected before migration runs. The actual create call below will surface
-    // any real DB problem.
+  const guard = await checkSetupMutationGuard({
+    requireSchema: true,
+    requireNoAdmin: true,
+  });
+  if (!guard.allowed) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
   const body = await request.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
   }
 
   const { name, email, password } = parsed.data;
 
   try {
-    const { auth } = await import("@/lib/auth");
-
-    // Use Better Auth's signUpEmail to handle password hashing
-    const result = await (auth.api as any).signUpEmail({
-      body: { name, email, password },
-    });
-
-    if (!result) {
-      throw new Error("Sign-up returned no result");
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      return NextResponse.json(
+        { error: "An account with this email already exists" },
+        { status: 409 },
+      );
     }
 
-    // Update the created user to ADMIN role
-    const { prisma } = await import("@/lib/db");
-    await prisma.user.update({
-      where: { email },
-      data: { role: "ADMIN" },
-    });
+    await createInternalUser({ name, email, password, role: "ADMIN" });
 
     return NextResponse.json({ ok: true, email });
   } catch (err) {

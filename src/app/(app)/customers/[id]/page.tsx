@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { requireAdminPage } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { serialize } from "@/lib/serialize";
 import { formatCurrency as formatCurrencyBase } from "@/lib/utils";
@@ -14,6 +15,7 @@ export default async function CustomerProfilePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAdminPage();
   const { id } = await params;
   const businessSettings = await prisma.businessSettings.findUnique({ where: { id: "singleton" } });
   const formatCurrency = (amount: number | string) =>

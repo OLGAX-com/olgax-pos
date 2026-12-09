@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { sanitizeHexColor } from "@/lib/security";
 import { AppShell } from "@/components/layout/app-shell";
 import { SettingsProvider, DEFAULT_BUSINESS_SETTINGS } from "@/contexts/settings-context";
 
@@ -31,8 +32,8 @@ export default async function AppLayout({
   // backgrounds. Instead we use a <style> tag with :root:not(.dark) so the
   // override only applies in light mode. Dark mode keeps its yellow primary
   // from globals.css automatically.
-  const primary = settings?.primaryColor ?? "#0f2044";
-  const accent = settings?.accentColor ?? "#f5c518";
+  const primary = sanitizeHexColor(settings?.primaryColor, "#0f2044");
+  const accent = sanitizeHexColor(settings?.accentColor, "#f5c518");
 
   // brandingCSS injected as a <style> tag (server-rendered, no flash).
   const brandingCSS = `

@@ -6,6 +6,7 @@ import { serialize } from "@/lib/serialize";
 import { ProductForm } from "@/components/products/product-form";
 import { DbError } from "@/components/ui/db-error";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { requireAdminPage } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Edit Product" };
@@ -16,6 +17,7 @@ interface Props {
 
 export default async function EditProductPage({ params }: Props) {
   noStore();
+  await requireAdminPage();
   const { id } = await params;
 
   let product;

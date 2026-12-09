@@ -18,6 +18,7 @@ export const auth = betterAuth({
       : ["http://localhost:3000", "http://127.0.0.1:3000", "http://192.168.8.186:3000"],
   emailAndPassword: {
     enabled: true,
+    disableSignUp: true,
     minPasswordLength: 6,
   },
   user: {

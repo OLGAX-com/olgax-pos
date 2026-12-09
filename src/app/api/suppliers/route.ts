@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireApiAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 
@@ -13,8 +12,8 @@ const supplierSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { error } = await requireApiAdmin(req.headers);
+  if (error) return error;
 
   const q = req.nextUrl.searchParams.get("q") ?? "";
   const suppliers = await prisma.supplier.findMany({
@@ -27,10 +26,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session || session.user.role !== "ADMIN") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { error } = await requireApiAdmin(req.headers);
+  if (error) return error;
 
   const body = await req.json();
   const parsed = supplierSchema.safeParse(body);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
+import { requireAdminPage } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { serialize } from "@/lib/serialize";
 import { ProductTable } from "@/components/products/product-table";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Products" };
 
 export default async function ProductsPage() {
   noStore();
+  await requireAdminPage();
   const t = await getTranslations("products");
 
   let products;
