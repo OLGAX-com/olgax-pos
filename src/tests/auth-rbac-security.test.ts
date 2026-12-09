@@ -22,6 +22,15 @@ const { mockGetSession, mockPrisma, mockPgConnect, mockPgQuery, mockPgEnd } =
         update: vi.fn(),
         delete: vi.fn(),
         findMany: vi.fn(),
+        findUnique: vi.fn(),
+      },
+      supplier: {
+        findMany: vi.fn(),
+        create: vi.fn(),
+      },
+      stockAdjustment: {
+        findMany: vi.fn(),
+        create: vi.fn(),
       },
       customer: {
         groupBy: vi.fn(),
@@ -58,6 +67,9 @@ vi.mock("next/cache", () => ({
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
+  }),
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
   }),
 }));
 
@@ -102,7 +114,28 @@ import {
 import { GET as searchProducts } from "@/app/api/products/search/route";
 import { GET as exportSales } from "@/app/api/sales/export/route";
 import { GET as getSettings } from "@/app/api/settings/route";
+vi.mock("@/components/products/product-form", () => ({
+  ProductForm: () => null,
+}));
+
+vi.mock("@/components/ui/db-error", () => ({
+  DbError: () => null,
+}));
+
+vi.mock("@/components/ui/breadcrumb", () => ({
+  Breadcrumb: () => null,
+}));
+
 import { checkSetupMutationGuard } from "@/lib/setup-guard";
+import {
+  GET as getSuppliers,
+  POST as createSupplier,
+} from "@/app/api/suppliers/route";
+import {
+  GET as getStockAdjustments,
+  POST as createStockAdjustment,
+} from "@/app/api/stock-adjustments/route";
+import EditProductPage from "@/app/(app)/products/[id]/edit/page";
 
 describe("Security validation helpers", () => {
   it("sanitizes hex colors and blocks Stored XSS payloads", () => {
@@ -315,6 +348,41 @@ describe("API routes authentication & RBAC enforcement", () => {
         .status,
     ).toBe(401);
     expect((await getSettings()).status).toBe(401);
+    expect(
+      (await getSuppliers(new NextRequest("http://localhost/api/suppliers")))
+        .status,
+    ).toBe(401);
+    expect(
+      (
+        await createSupplier(
+          new NextRequest("http://localhost/api/suppliers", {
+            method: "POST",
+            body: JSON.stringify({ name: "Acme Beans" }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await getStockAdjustments(
+          new NextRequest("http://localhost/api/stock-adjustments"),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await createStockAdjustment(
+          new NextRequest("http://localhost/api/stock-adjustments", {
+            method: "POST",
+            body: JSON.stringify({
+              productId: "p1",
+              delta: 5,
+              reason: "RECEIVED",
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("returns 403 for CASHIER on admin-only endpoints while allowing POS search/settings", async () => {
@@ -353,6 +421,46 @@ describe("API routes authentication & RBAC enforcement", () => {
       (await exportSales(new NextRequest("http://localhost/api/sales/export")))
         .status,
     ).toBe(403);
+    expect(
+      (await getSuppliers(new NextRequest("http://localhost/api/suppliers")))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await createSupplier(
+          new NextRequest("http://localhost/api/suppliers", {
+            method: "POST",
+            body: JSON.stringify({ name: "Acme Beans" }),
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await getStockAdjustments(
+          new NextRequest("http://localhost/api/stock-adjustments"),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await createStockAdjustment(
+          new NextRequest("http://localhost/api/stock-adjustments", {
+            method: "POST",
+            body: JSON.stringify({
+              productId: "p1",
+              delta: 5,
+              reason: "RECEIVED",
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(403);
+
+    expect(mockPrisma.supplier.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.supplier.create).not.toHaveBeenCalled();
+    expect(mockPrisma.stockAdjustment.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
 
     // POS search and settings read succeed for authenticated Cashier
     mockPrisma.product.findMany.mockResolvedValue([]);
@@ -365,6 +473,78 @@ describe("API routes authentication & RBAC enforcement", () => {
     ).toBe(200);
     mockPrisma.businessSettings.findUnique.mockResolvedValue(null);
     expect((await getSettings()).status).toBe(200);
+  });
+
+  it("allows ADMIN on suppliers and stock-adjustments endpoints", async () => {
+    mockGetSession.mockResolvedValue({ user: { id: "a1", role: "ADMIN" } });
+    mockPrisma.supplier.findMany.mockResolvedValue([]);
+    mockPrisma.supplier.create.mockResolvedValue({ id: "s1", name: "Acme Beans" });
+    mockPrisma.stockAdjustment.findMany.mockResolvedValue([]);
+    mockPrisma.$transaction.mockResolvedValue([{ id: "adj1" }, { id: "p1" }]);
+
+    expect(
+      (await getSuppliers(new NextRequest("http://localhost/api/suppliers")))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await createSupplier(
+          new NextRequest("http://localhost/api/suppliers", {
+            method: "POST",
+            body: JSON.stringify({ name: "Acme Beans" }),
+          }),
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await getStockAdjustments(
+          new NextRequest("http://localhost/api/stock-adjustments"),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await createStockAdjustment(
+          new NextRequest("http://localhost/api/stock-adjustments", {
+            method: "POST",
+            body: JSON.stringify({
+              productId: "p1",
+              delta: 5,
+              reason: "RECEIVED",
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("enforces admin page access on EditProductPage (/products/[id]/edit)", async () => {
+    mockGetSession.mockResolvedValue(null);
+    await expect(
+      EditProductPage({ params: Promise.resolve({ id: "p1" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/login");
+
+    mockGetSession.mockResolvedValue({ user: { id: "c1", role: "CASHIER" } });
+    await expect(
+      EditProductPage({ params: Promise.resolve({ id: "p1" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/pos");
+    expect(mockPrisma.product.findUnique).not.toHaveBeenCalled();
+
+    mockGetSession.mockResolvedValue({ user: { id: "a1", role: "ADMIN" } });
+    mockPrisma.product.findUnique.mockResolvedValue({
+      id: "p1",
+      name: "Espresso",
+      price: 4.5,
+      cost: 1.2,
+    });
+    const element = await EditProductPage({
+      params: Promise.resolve({ id: "p1" }),
+    });
+    expect(mockPrisma.product.findUnique).toHaveBeenCalledWith({
+      where: { id: "p1" },
+    });
+    expect(element).toBeTruthy();
   });
 });
 
