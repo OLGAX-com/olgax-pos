@@ -30,6 +30,26 @@ const EMPTY_FORM: SupplierForm = {
   notes: "",
 };
 
+type ValidationError = {
+  formErrors?: string[];
+  fieldErrors?: Record<string, string[] | undefined>;
+};
+
+function formatSaveError(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const { formErrors = [], fieldErrors = {} } = error as ValidationError;
+    const messages = [
+      ...formErrors,
+      ...Object.entries(fieldErrors).flatMap(([field, fieldMessages]) =>
+        (fieldMessages ?? []).map((message) => `${field}: ${message}`)
+      ),
+    ];
+    if (messages.length > 0) return messages.join(", ");
+  }
+  return "Save failed";
+}
+
 export function SuppliersClient() {
   const t = useTranslations("suppliers");
   const tc = useTranslations("common");
@@ -101,7 +121,7 @@ export function SuppliersClient() {
           });
       if (!res.ok) {
         const d = await res.json();
-        throw new Error(d.error ?? "Save failed");
+        throw new Error(formatSaveError(d.error));
       }
       setModalOpen(false);
       fetchSuppliers(search);
