@@ -64,6 +64,8 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     clearCart,
     tipAmount,
     setTipAmount,
+    tipPercent,
+    setTipPercent,
     isSplitMode,
     paymentLinesTotal,
     total,
@@ -120,12 +122,19 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
 
   // Tip as percent of subtotal pre-tip
   const sub = subtotal() - discountValue();
-  const activeTipPct = sub > 0 ? Math.round((tipAmount / sub) * 100) : 0;
+
+  // Keep a preset tip in step with the cart: recompute the amount from the
+  // selected percentage whenever the subtotal changes.
+  useEffect(() => {
+    if (tipPercent !== null) setTipAmount((sub * tipPercent) / 100);
+  }, [sub, tipPercent, setTipAmount]);
 
   function handleTipPreset(pct: number) {
-    if (activeTipPct === pct) {
+    if (tipPercent === pct) {
+      setTipPercent(null);
       setTipAmount(0);
     } else {
+      setTipPercent(pct);
       setTipAmount((sub * pct) / 100);
     }
     setCustomTip("");
@@ -133,6 +142,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
 
   function handleCustomTip(val: string) {
     setCustomTip(val);
+    setTipPercent(null);
     const n = parseFloat(val);
     if (!isNaN(n) && n >= 0) setTipAmount(n);
     else if (val === "") setTipAmount(0);
@@ -259,7 +269,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
             <span className="text-xs font-medium text-muted-foreground">Tip</span>
             {tipAmount > 0 && (
               <button
-                onClick={() => { setTipAmount(0); setCustomTip(""); }}
+                onClick={() => { setTipPercent(null); setTipAmount(0); setCustomTip(""); }}
                 className="text-xs text-muted-foreground hover:text-destructive"
               >
                 Remove
@@ -272,7 +282,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
                 key={p.label}
                 onClick={() => handleTipPreset(p.value)}
                 className={
-                  activeTipPct === p.value && customTip === ""
+                  tipPercent === p.value && customTip === ""
                     ? "flex-1 rounded-md border-2 border-primary bg-primary/10 py-1.5 text-xs font-semibold text-primary"
                     : "flex-1 rounded-md border py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent transition-colors"
                 }
