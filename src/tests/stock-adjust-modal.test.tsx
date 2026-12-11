@@ -24,7 +24,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: vi.fn(),
     stockAdjustment: { create: vi.fn() },
-    product: { update: vi.fn() },
+    product: { updateMany: vi.fn(), findUnique: vi.fn() },
   },
 }));
 
@@ -100,7 +100,10 @@ describe("StockAdjustModal", () => {
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: { id: "admin-1", role: "ADMIN" },
     } as never);
-    vi.mocked(prisma.$transaction).mockResolvedValue([{ id: "adj-1" }, {}] as never);
+    vi.mocked(prisma.$transaction).mockImplementation(((fn: (tx: typeof prisma) => unknown) =>
+      fn(prisma)) as never);
+    vi.mocked(prisma.product.updateMany).mockResolvedValue({ count: 1 });
+    vi.mocked(prisma.stockAdjustment.create).mockResolvedValue({ id: "adj-1" } as never);
 
     const response = await POST(
       new NextRequest("http://localhost/api/stock-adjustments", {
@@ -110,7 +113,7 @@ describe("StockAdjustModal", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(prisma.product.update).toHaveBeenCalledWith({
+    expect(prisma.product.updateMany).toHaveBeenCalledWith({
       where: { id: "prod-1" },
       data: { stock: { increment: 5 } },
     });
@@ -136,6 +139,18 @@ describe("StockAdjustModal", () => {
     submit("RECEIVED", "5");
 
     expect(await screen.findByText("Forbidden")).toBeInTheDocument();
+  });
+
+  it("shows the API's insufficient stock message", async () => {
+    mockFetchJson(400, { error: "Insufficient stock: cannot remove 21, only 20 available" });
+    const { onClose } = renderModal();
+
+    submit("DAMAGED", "21");
+
+    expect(
+      await screen.findByText("Insufficient stock: cannot remove 21, only 20 available")
+    ).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("falls back to a generic message when the error body is not JSON", async () => {

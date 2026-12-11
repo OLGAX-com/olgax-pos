@@ -20,17 +20,39 @@ export async function POST(req: NextRequest) {
 
   const { productId, delta, reason, note } = parsed.data;
 
-  const [adjustment] = await prisma.$transaction([
-    prisma.stockAdjustment.create({
-      data: { productId, userId: session.user.id, delta, reason, note },
-    }),
-    prisma.product.update({
-      where: { id: productId },
+  const result = await prisma.$transaction(async (tx) => {
+    // The stock check is part of the UPDATE's WHERE clause, so two concurrent
+    // removals cannot both pass it and push stock below zero.
+    const updated = await tx.product.updateMany({
+      where: delta < 0 ? { id: productId, stock: { gte: -delta } } : { id: productId },
       data: { stock: { increment: delta } },
-    }),
-  ]);
+    });
+    if (updated.count === 0) {
+      const product = await tx.product.findUnique({
+        where: { id: productId },
+        select: { stock: true },
+      });
+      return { ok: false as const, currentStock: product?.stock ?? null };
+    }
+    const adjustment = await tx.stockAdjustment.create({
+      data: { productId, userId: session.user.id, delta, reason, note },
+    });
+    return { ok: true as const, adjustment };
+  });
 
-  return NextResponse.json({ adjustment });
+  if (!result.ok) {
+    if (result.currentStock === null) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+    return NextResponse.json(
+      {
+        error: `Insufficient stock: cannot remove ${-delta}, only ${result.currentStock} available`,
+      },
+      { status: 400 }
+    );
+  }
+
+  return NextResponse.json({ adjustment: result.adjustment });
 }
 
 export async function GET(req: NextRequest) {
