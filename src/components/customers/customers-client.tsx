@@ -168,6 +168,7 @@ export function CustomersClient() {
   function openCreate() {
     setEditingCustomer(null);
     setFormData({ name: "", phone: "", email: "", notes: "" });
+    setFormError("");
     setModalOpen(true);
   }
 
@@ -179,6 +180,7 @@ export function CustomersClient() {
       email: customer.email || "",
       notes: customer.notes || "",
     });
+    setFormError("");
     setModalOpen(true);
   }
 
