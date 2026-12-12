@@ -71,3 +71,51 @@ describe("product API schemas whitespace handling", () => {
     expect(result.data).toEqual({ sku: "", category: "Drinks" });
   });
 });
+
+describe("product imageUrl validation (#31)", () => {
+  const localPath = "/uploads/1733990000000-k3j9x2a1b.jpg";
+
+  it.each([
+    localPath,
+    "/uploads/1733990000000-k3j9x2a1b.webp",
+    "https://cdn.example.com/uploads/photo.png",
+    "http://localhost:3000/uploads/photo.png",
+    "",
+  ])("accepts %j on the form schema", (imageUrl) => {
+    const result = productFormSchema.safeParse({ name: "Espresso", price: 3, imageUrl });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.imageUrl).toBe(imageUrl);
+  });
+
+  it("accepts a local upload path on the API create and update schemas", () => {
+    expect(
+      productApiCreateSchema.safeParse({ name: "Espresso", price: 3, imageUrl: localPath }).success
+    ).toBe(true);
+    expect(productApiUpdateSchema.safeParse({ imageUrl: localPath }).success).toBe(true);
+  });
+
+  it.each([
+    "//evil.example.com/x.png",
+    "javascript:alert(1)",
+    "data:image/png;base64,AAAA",
+    "ftp://example.com/x.png",
+    "/uploads/../secret.png",
+    "/uploads/..",
+    "/uploads/.",
+    "/uploads/",
+    "/uploads/a/b.png",
+    "/uploads/a\\b.png",
+    "/uploads\\a.png",
+    "/uploads/a.png?x=1",
+    "/uploads/a b.png",
+    "/etc/passwd",
+    "uploads/a.png",
+    "/other/a.png",
+  ])("rejects %j", (imageUrl) => {
+    expect(productFormSchema.safeParse({ name: "Espresso", price: 3, imageUrl }).success).toBe(
+      false
+    );
+    expect(productApiUpdateSchema.safeParse({ imageUrl }).success).toBe(false);
+  });
+});

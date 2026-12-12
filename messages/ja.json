@@ -65,7 +65,8 @@
     "low_stock_badge": "在庫わずか",
     "out_of_stock_badge": "在庫切れ",
     "no_products": "商品がありません",
-    "add_first": "最初の商品を追加してください"
+    "add_first": "最初の商品を追加してください",
+    "image_upload_failed": "画像のアップロードに失敗しました。もう一度お試しください。"
   },
   "sales": {
     "title": "売上履歴",
