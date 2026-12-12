@@ -229,7 +229,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cartSnapshot: { items, paymentMethod, amountTendered },
+          cartSnapshot: useCartStore.getState().snapshotCart(),
           label: `Hold ${new Date().toLocaleTimeString()}`,
         }),
       });

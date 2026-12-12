@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { z } from "zod";
 
 export type PaymentMethod = "CASH" | "CARD" | "OTHER";
 
@@ -18,6 +19,54 @@ export interface CartItem {
 export interface PaymentLine {
   method: PaymentMethod;
   amount: number;
+}
+
+const cartSnapshotItemSchema = z.object({
+  productId: z.string().min(1),
+  name: z.string(),
+  price: z.number().nonnegative(),
+  quantity: z.number().int().positive().catch(1),
+  notes: z.string().catch(""),
+  stock: z.number().catch(0),
+});
+
+/**
+ * Cart fields saved with a held order. Snapshots saved before every field was
+ * stored (or with invalid values) fall back to the empty-cart defaults, so a
+ * recalled cart always has a finite total.
+ */
+const cartSnapshotSchema = z.object({
+  items: z.array(z.unknown()).catch([]),
+  discountAmount: z.number().nonnegative().catch(0),
+  discountType: z.enum(["fixed", "percent"]).catch("fixed"),
+  paymentMethod: z.enum(["CASH", "CARD", "OTHER"]).catch("CASH"),
+  amountTendered: z.number().nonnegative().catch(0),
+  tipAmount: z.number().nonnegative().catch(0),
+  tipPercent: z.number().nonnegative().nullable().catch(null),
+  taxRate: z.number().min(0).max(1).nullable().catch(null),
+  note: z.string().catch(""),
+});
+
+export interface CartSnapshot {
+  items: CartItem[];
+  discountAmount: number;
+  discountType: "fixed" | "percent";
+  paymentMethod: PaymentMethod;
+  amountTendered: number;
+  tipAmount: number;
+  tipPercent: number | null;
+  taxRate: number | null;
+  note: string;
+}
+
+/** Normalise a stored held-order snapshot; items that cannot be read are dropped. */
+export function parseCartSnapshot(raw: unknown): CartSnapshot {
+  const snapshot = cartSnapshotSchema.parse(raw ?? {});
+  const items = snapshot.items.flatMap((item) => {
+    const parsed = cartSnapshotItemSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return { ...snapshot, items };
 }
 
 export interface CartState {
@@ -58,8 +107,12 @@ export interface CartState {
   clearPaymentLines: () => void;
   setNote: (note: string) => void;
   clearCart: () => void;
+  /** Replace the cart with a held-order snapshot (see parseCartSnapshot) */
+  restoreCart: (snapshot: unknown) => void;
 
   // Derived
+  /** Cart fields to save when the order is held */
+  snapshotCart: () => CartSnapshot;
   subtotal: () => number;
   discountValue: () => number;
   taxAmount: (taxRate: number) => number;
@@ -165,6 +218,39 @@ export const useCartStore = create<CartState>()(
           loyaltyPointsUsed: 0,
           note: "",
         }),
+
+      restoreCart: (snapshot) =>
+        set({
+          ...parseCartSnapshot(snapshot),
+          paymentLines: [],
+          // Held orders do not keep the customer, so no loyalty redemption is restored
+          loyaltyPointsUsed: 0,
+        }),
+
+      snapshotCart: () => {
+        const {
+          items,
+          discountAmount,
+          discountType,
+          paymentMethod,
+          amountTendered,
+          tipAmount,
+          tipPercent,
+          taxRate,
+          note,
+        } = get();
+        return {
+          items,
+          discountAmount,
+          discountType,
+          paymentMethod,
+          amountTendered,
+          tipAmount,
+          tipPercent,
+          taxRate,
+          note,
+        };
+      },
 
       subtotal: () => get().items.reduce((sum, i) => sum + i.price * i.quantity, 0),
 
