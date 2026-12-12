@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useCartStore } from "@/store/cart";
+import { useCartStore, parseCartSnapshot } from "@/store/cart";
 import { X, History, PackagePlus } from "lucide-react";
 import { useFormatCurrency } from "@/contexts/settings-context";
 
@@ -9,12 +9,8 @@ interface HeldOrder {
   id: string;
   label: string | null;
   createdAt: string;
-  cartSnapshot: {
-    items: Array<{ productId: string; name: string; price: number; quantity: number; stock: number }>;
-    discountAmount: number;
-    discountType: "fixed" | "percent";
-    paymentMethod: "CASH" | "CARD" | "OTHER";
-  };
+  /** Stored JSON; older snapshots only have items, paymentMethod and amountTendered */
+  cartSnapshot: unknown;
 }
 
 interface HeldOrdersModalProps {
@@ -26,7 +22,7 @@ export function HeldOrdersModal({ open, onClose }: HeldOrdersModalProps) {
   const formatCurrency = useFormatCurrency();
   const [orders, setOrders] = useState<HeldOrder[]>([]);
   const [loading, setLoading] = useState(false);
-  const { items, setDiscount, setPaymentMethod, addItem, clearCart } = useCartStore();
+  const { restoreCart } = useCartStore();
 
   async function fetchOrders() {
     setLoading(true);
@@ -47,11 +43,7 @@ export function HeldOrdersModal({ open, onClose }: HeldOrdersModalProps) {
   }, [open]);
 
   async function recallOrder(order: HeldOrder) {
-    clearCart();
-    const snap = order.cartSnapshot;
-    snap.items.forEach((i) => addItem(i));
-    setDiscount(snap.discountAmount, snap.discountType);
-    setPaymentMethod(snap.paymentMethod);
+    restoreCart(order.cartSnapshot);
     // Delete from server
     await fetch("/api/held-orders", {
       method: "DELETE",
@@ -93,7 +85,7 @@ export function HeldOrdersModal({ open, onClose }: HeldOrdersModalProps) {
             </div>
           )}
           {orders.map((order) => {
-            const snap = order.cartSnapshot;
+            const snap = parseCartSnapshot(order.cartSnapshot);
             const total = snap.items.reduce((s, i) => s + i.price * i.quantity, 0);
             return (
               <div
