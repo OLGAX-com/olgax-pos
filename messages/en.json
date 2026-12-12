@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "Receipt",
     "refund": "REFUND",
+    "reason": "Reason",
+    "refund_footer": "Refund processed",
     "date": "Date",
     "cashier": "Cashier",
     "items": "Items",
@@ -74,6 +76,8 @@
     "total": "Total",
     "actions": "Actions",
     "refund": "Refund",
+    "partially_refunded": "Partially refunded",
+    "remaining_quantity": "Remaining: {quantity}",
     "no_sales": "No sales yet",
     "export": "Export CSV",
     "tax": "Tax"

@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "Struk",
     "refund": "PENGEMBALIAN",
+    "reason": "Alasan",
+    "refund_footer": "Pengembalian dana diproses",
     "date": "Tanggal",
     "cashier": "Kasir",
     "items": "Item",
@@ -74,6 +76,8 @@
     "total": "Total",
     "actions": "Aksi",
     "refund": "Refund",
+    "partially_refunded": "Dikembalikan sebagian",
+    "remaining_quantity": "Tersisa: {quantity}",
     "no_sales": "Belum ada penjualan",
     "export": "Ekspor CSV",
     "tax": "Pajak"

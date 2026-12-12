@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Receipt } from "@/components/receipt/receipt";
 import { ReceiptModalShell } from "@/components/receipt/receipt-modal-shell";
 
@@ -48,6 +49,7 @@ export function RefundReceiptModal({
   taxAmount,
   reason,
 }: RefundReceiptModalProps) {
+  const t = useTranslations("receipt");
   const [settings, setSettings] = useState<ReceiptSettings>(FALLBACK_SETTINGS);
 
   useEffect(() => {
@@ -66,7 +68,9 @@ export function RefundReceiptModal({
     taxAmount,
     total: refundTotal + taxAmount,
     paymentMethod: "REFUND",
-    customerName: reason ? `Reason: ${reason}` : undefined,
+    reason,
+    reasonLabel: reason ? t("reason") : undefined,
+    footer: t("refund_footer"),
   };
 
   return (
@@ -80,10 +84,10 @@ export function RefundReceiptModal({
     >
       {/* REFUND diagonal stamp */}
       <div
-        className="no-print pointer-events-none absolute inset-0 flex items-center justify-center z-10 opacity-20 select-none"
+        className="no-print pointer-events-none absolute inset-0 z-10 flex items-center justify-center opacity-20 select-none"
         aria-hidden
       >
-        <span className="text-5xl font-black text-destructive tracking-widest rotate-[-35deg]">
+        <span className="text-destructive rotate-[-35deg] text-5xl font-black tracking-widest">
           REFUND
         </span>
       </div>

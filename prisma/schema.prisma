@@ -21,6 +21,7 @@ enum Role {
 
 enum SaleStatus {
   COMPLETED
+  PARTIALLY_REFUNDED
   VOIDED
   REFUNDED
 }
@@ -179,6 +180,7 @@ model SaleItem {
 
   sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  refundItems RefundItem[]
 }
 
 // ============================================================
@@ -270,6 +272,25 @@ model Refund {
 
   sale Sale @relation(fields: [saleId], references: [id])
   user User @relation(fields: [userId], references: [id])
+  refundItems RefundItem[]
+}
+
+model RefundItem {
+  id         String   @id @default(cuid())
+  refundId   String
+  saleItemId String?
+  productId  String?
+  name       String
+  quantity   Int
+  unitPrice  Decimal  @db.Decimal(10, 2)
+  netAmount  Decimal  @db.Decimal(10, 2)
+  taxAmount  Decimal  @db.Decimal(10, 2)
+  unitCost   Decimal? @db.Decimal(10, 2)
+
+  refund   Refund    @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  saleItem SaleItem? @relation(fields: [saleItemId], references: [id], onDelete: SetNull)
+
+  @@index([saleItemId])
 }
 
 // ============================================================

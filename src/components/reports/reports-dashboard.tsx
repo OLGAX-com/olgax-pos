@@ -87,7 +87,7 @@ export function ReportsDashboard() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      let url = `/api/reports?range=${range}`;
+      let url = `/api/reports?range=${range}&excludeRefunds=${excludeRefunds}`;
       if (range === "custom" && from && to) url += `&from=${from}&to=${to}`;
       const res = await fetch(url);
       const data = await res.json();
@@ -99,7 +99,7 @@ export function ReportsDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [range, from, to]);
+  }, [range, from, to, excludeRefunds]);
 
   useEffect(() => {
     fetchData();
@@ -163,17 +163,11 @@ export function ReportsDashboard() {
     ? [
         {
           label: excludeRefunds ? t("net_revenue") : t("revenue"),
-          value: formatCurrency(
-            excludeRefunds
-              ? Math.max(0, summary.revenue - (summary.refundTotal ?? 0))
-              : summary.revenue
-          ),
+          value: formatCurrency(summary.revenue),
         },
         {
           label: excludeRefunds ? t("net_tax") : t("tax"),
-          value: formatCurrency(
-            excludeRefunds ? Math.max(0, summary.tax - (summary.refundTax ?? 0)) : summary.tax
-          ),
+          value: formatCurrency(summary.tax),
         },
         { label: t("gross_profit"), value: formatCurrency(summary.grossProfit ?? 0) },
         { label: t("transactions"), value: summary.transactions.toString() },

@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { ReceiptModal } from "@/components/receipt/receipt-modal";
 import { RefundReceiptModal } from "@/components/receipt/refund-receipt-modal";
 
+vi.mock("next-intl", () => ({
+  useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
+}));
+
 const sampleSettings = {
   name: "Olga Coffee",
   logoUrl: null,

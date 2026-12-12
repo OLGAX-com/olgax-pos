@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "영수증",
     "refund": "환불",
+    "reason": "사유",
+    "refund_footer": "환불 처리 완료",
     "date": "날짜",
     "cashier": "담당자",
     "items": "상품",
@@ -74,6 +76,8 @@
     "total": "합계",
     "actions": "작업",
     "refund": "환불",
+    "partially_refunded": "부분 환불됨",
+    "remaining_quantity": "남은 수량: {quantity}",
     "no_sales": "판매 내역이 없습니다",
     "export": "CSV 내보내기",
     "tax": "세금"

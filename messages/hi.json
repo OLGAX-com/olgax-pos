@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "रसीद",
     "refund": "वापसी",
+    "reason": "कारण",
+    "refund_footer": "रिफंड पूरा हुआ",
     "date": "तारीख",
     "cashier": "कैशियर",
     "items": "सामान",
@@ -74,6 +76,8 @@
     "total": "कुल",
     "actions": "कार्रवाई",
     "refund": "रिफंड",
+    "partially_refunded": "आंशिक रूप से रिफंड किया गया",
+    "remaining_quantity": "बाकी: {quantity}",
     "no_sales": "अभी कोई बिक्री नहीं",
     "export": "CSV निर्यात",
     "tax": "कर"

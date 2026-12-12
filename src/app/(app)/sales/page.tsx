@@ -21,7 +21,32 @@ export default async function SalesPage() {
   let sales;
   try {
     const raw = await prisma.sale.findMany({
-      include: { items: { select: { id: true, name: true, quantity: true, price: true, total: true, notes: true, productId: true } }, user: { select: { name: true } } },
+      include: {
+        items: {
+          select: {
+            id: true,
+            name: true,
+            quantity: true,
+            price: true,
+            total: true,
+            notes: true,
+            productId: true,
+          },
+        },
+        refunds: {
+          select: {
+            refundItems: {
+              select: {
+                saleItemId: true,
+                quantity: true,
+                netAmount: true,
+                taxAmount: true,
+              },
+            },
+          },
+        },
+        user: { select: { name: true } },
+      },
       orderBy: { createdAt: "desc" },
       take: 100,
     });
@@ -31,7 +56,7 @@ export default async function SalesPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         {isAdmin && <SalesExportButton />}
