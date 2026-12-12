@@ -63,7 +63,8 @@
     "low_stock_badge": "Stok rendah",
     "out_of_stock_badge": "Stok habis",
     "no_products": "Belum ada produk",
-    "add_first": "Tambahkan produk pertama Anda untuk memulai"
+    "add_first": "Tambahkan produk pertama Anda untuk memulai",
+    "image_upload_failed": "Gagal mengunggah gambar. Silakan coba lagi."
   },
   "sales": {
     "title": "Riwayat penjualan",

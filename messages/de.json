@@ -63,7 +63,8 @@
     "low_stock_badge": "Geringer Bestand",
     "out_of_stock_badge": "Nicht vorrätig",
     "no_products": "Keine Produkte",
-    "add_first": "Fügen Sie Ihr erstes Produkt hinzu, um zu beginnen"
+    "add_first": "Fügen Sie Ihr erstes Produkt hinzu, um zu beginnen",
+    "image_upload_failed": "Bild-Upload fehlgeschlagen. Bitte erneut versuchen."
   },
   "sales": {
     "title": "Verkaufshistorie",

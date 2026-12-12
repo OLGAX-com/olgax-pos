@@ -63,7 +63,8 @@
     "low_stock_badge": "Low Stock",
     "out_of_stock_badge": "Out of Stock",
     "no_products": "No products yet",
-    "add_first": "Add your first product to get started"
+    "add_first": "Add your first product to get started",
+    "image_upload_failed": "Image upload failed. Please try again."
   },
   "sales": {
     "title": "Sales History",

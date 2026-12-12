@@ -63,7 +63,8 @@
     "low_stock_badge": "Stock bajo",
     "out_of_stock_badge": "Sin stock",
     "no_products": "Sin productos",
-    "add_first": "Agrega tu primer producto para empezar"
+    "add_first": "Agrega tu primer producto para empezar",
+    "image_upload_failed": "No se pudo subir la imagen. Inténtalo de nuevo."
   },
   "sales": {
     "title": "Historial de ventas",
