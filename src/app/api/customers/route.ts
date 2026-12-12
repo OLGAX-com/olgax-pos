@@ -31,26 +31,62 @@ export async function GET(req: NextRequest) {
       orderBy: { name: "asc" },
       skip,
       take: limit,
-      select: { id: true, name: true, phone: true, email: true, loyaltyPoints: true, notes: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        loyaltyPoints: true,
+        notes: true,
+        createdAt: true,
+      },
     }),
     prisma.customer.count({ where }),
   ]);
 
   // Enrich with sales stats
   const customerIds = customers.map((c) => c.id);
-  const salesStats = await prisma.sale.groupBy({
-    by: ["customerId"],
-    where: { customerId: { in: customerIds }, status: "COMPLETED" },
-    _sum: { total: true },
-    _max: { createdAt: true },
-    _count: { id: true },
-  });
+  const [salesStats, refunds] = await Promise.all([
+    prisma.sale.groupBy({
+      by: ["customerId"],
+      where: {
+        customerId: { in: customerIds },
+        status: { in: ["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED"] },
+      },
+      _sum: { total: true },
+      _max: { createdAt: true },
+      _count: { id: true },
+    }),
+    prisma.refund.findMany({
+      where: {
+        sale: {
+          customerId: { in: customerIds },
+          status: { in: ["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED"] },
+        },
+      },
+      select: {
+        amount: true,
+        sale: { select: { customerId: true } },
+      },
+    }),
+  ]);
+  const refundsByCustomer = new Map<string, number>();
+  for (const refund of refunds) {
+    const customerId = refund.sale.customerId;
+    if (!customerId) continue;
+    refundsByCustomer.set(
+      customerId,
+      (refundsByCustomer.get(customerId) ?? 0) + Number(refund.amount)
+    );
+  }
 
   const enriched = customers.map((c) => {
     const stat = salesStats.find((s) => s.customerId === c.id);
+    const grossSpend = stat?._sum.total?.toNumber() ?? 0;
+    const refundTotal = refundsByCustomer.get(c.id) ?? 0;
     return {
       ...c,
-      totalSpend: stat?._sum.total?.toNumber() ?? 0,
+      totalSpend: Math.round((grossSpend - refundTotal) * 100) / 100,
       lastVisit: stat?._max.createdAt ?? null,
       visitCount: stat?._count.id ?? 0,
     };

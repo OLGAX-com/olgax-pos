@@ -1,96 +1,145 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
+import {
+  allocateCurrency,
+  calculateRefund,
+  calculateRefundableItems,
+  RefundCalculationError,
+  type RefundSaleItem,
+} from "@/lib/refund-calculations";
 
-// ── Refund calculation helpers ──────────────────────────────────────────────
+const saleItems: RefundSaleItem[] = [
+  {
+    id: "sale-item-1",
+    name: "Espresso",
+    productId: "product-1",
+    quantity: 1,
+    price: 3.5,
+    total: 3.5,
+    unitCost: 0.5,
+  },
+  {
+    id: "sale-item-2",
+    name: "Green Tea",
+    productId: "product-2",
+    quantity: 1,
+    price: 3,
+    total: 3,
+    unitCost: 0.75,
+  },
+];
 
-/** Returns the maximum refundable amount for an item (price × qty). */
-function itemRefundMax(price: number, quantity: number): number {
-  return price * quantity;
-}
+describe("allocateCurrency", () => {
+  it("allocates every cent without producing negative shares", () => {
+    const shares = allocateCurrency(
+      0.5,
+      Array.from({ length: 100 }, () => 1)
+    );
 
-/** Ensures a refund amount is within bounds [0, saleTotal]. */
-function clampRefund(amount: number, saleTotal: number): number {
-  return Math.min(Math.max(0, amount), saleTotal);
-}
+    expect(Math.round(shares.reduce((sum, share) => sum + share, 0) * 100)).toBe(50);
+    expect(shares.every((share) => share >= 0)).toBe(true);
+  });
 
-/**
- * Given a list of already-refunded amounts and the current refund request,
- * returns the total amount that would be refunded after this action.
- */
-function totalRefunded(existing: number[], requested: number): number {
-  return existing.reduce((sum, r) => sum + r, 0) + requested;
-}
+  it("returns zero shares when there is no allocation weight", () => {
+    expect(allocateCurrency(4, [0, 0])).toEqual([0, 0]);
+  });
+});
 
-/** True if the total amount refunded does not exceed the original sale total. */
-function isRefundValid(existing: number[], requested: number, saleTotal: number): boolean {
-  return totalRefunded(existing, requested) <= saleTotal + 0.0001; // fp tolerance
-}
+describe("calculateRefundableItems", () => {
+  it("allocates sale tax proportionally to item amounts", () => {
+    const refundable = calculateRefundableItems(saleItems, 0, 0.65, []);
+    const refund = calculateRefund(refundable, [{ saleItemId: "sale-item-1", quantity: 1 }]);
 
-// ── Suite ────────────────────────────────────────────────────────────────────
-
-describe("refund calculations", () => {
-  describe("itemRefundMax", () => {
-    it("returns price × quantity for a standard item", () => {
-      expect(itemRefundMax(10, 2)).toBe(20);
-    });
-
-    it("handles single-unit items", () => {
-      expect(itemRefundMax(5.99, 1)).toBeCloseTo(5.99);
-    });
-
-    it("handles decimal quantities (e.g. kg)", () => {
-      expect(itemRefundMax(4.0, 0.5)).toBeCloseTo(2.0);
+    expect(refund).toMatchObject({
+      subtotal: 3.5,
+      taxAmount: 0.35,
+      total: 3.85,
+      fullyRefunded: false,
     });
   });
 
-  describe("clampRefund", () => {
-    it("returns the amount when within bounds", () => {
-      expect(clampRefund(10, 50)).toBe(10);
-    });
+  it("accounts for discounts and preserves exact totals across sequential quantity refunds", () => {
+    const item: RefundSaleItem = {
+      id: "sale-item-3",
+      name: "Coffee",
+      productId: "product-3",
+      quantity: 3,
+      price: 10,
+      total: 30,
+    };
+    const original = calculateRefundableItems([item], 1, 2.9, []);
+    const first = calculateRefund(original, [{ saleItemId: item.id, quantity: 1 }]);
+    const afterFirst = calculateRefundableItems([item], 1, 2.9, [
+      {
+        saleItemId: item.id,
+        quantity: 1,
+        netAmount: first.subtotal,
+        taxAmount: first.taxAmount,
+      },
+    ]);
+    const second = calculateRefund(afterFirst, [{ saleItemId: item.id, quantity: 1 }]);
+    const afterSecond = calculateRefundableItems([item], 1, 2.9, [
+      {
+        saleItemId: item.id,
+        quantity: 2,
+        netAmount: first.subtotal + second.subtotal,
+        taxAmount: first.taxAmount + second.taxAmount,
+      },
+    ]);
+    const final = calculateRefund(afterSecond, [{ saleItemId: item.id, quantity: 1 }]);
 
-    it("caps at saleTotal for full refund", () => {
-      expect(clampRefund(100, 50)).toBe(50);
-    });
-
-    it("clamps negative amounts to 0", () => {
-      expect(clampRefund(-5, 50)).toBe(0);
-    });
+    expect(first.subtotal + second.subtotal + final.subtotal).toBe(29);
+    expect(first.taxAmount + second.taxAmount + final.taxAmount).toBe(2.9);
+    expect(final.fullyRefunded).toBe(true);
   });
 
-  describe("partial refund flow", () => {
-    const saleTotal = 75.0;
+  it("tracks previously refunded quantities and remaining refundable amounts", () => {
+    const refundable = calculateRefundableItems(saleItems, 0, 0.65, [
+      {
+        saleItemId: "sale-item-1",
+        quantity: 1,
+        netAmount: 3.5,
+        taxAmount: 0.35,
+      },
+    ]);
 
-    it("allows a partial refund", () => {
-      expect(isRefundValid([], 25, saleTotal)).toBe(true);
+    expect(refundable[0]).toMatchObject({
+      refundedQuantity: 1,
+      remainingQuantity: 0,
+      remainingNetAmount: 0,
+      remainingTaxAmount: 0,
     });
-
-    it("allows a full refund", () => {
-      expect(isRefundValid([], 75, saleTotal)).toBe(true);
-    });
-
-    it("rejects a refund exceeding the sale total", () => {
-      expect(isRefundValid([], 80, saleTotal)).toBe(false);
-    });
-
-    it("allows a second partial refund when total does not exceed sale", () => {
-      expect(isRefundValid([25], 40, saleTotal)).toBe(true);
-    });
-
-    it("rejects a second partial refund that would exceed the sale", () => {
-      expect(isRefundValid([50], 30, saleTotal)).toBe(false);
-    });
-
-    it("allows refunding the remaining balance exactly", () => {
-      expect(isRefundValid([25, 25], 25, saleTotal)).toBe(true);
-    });
+    expect(refundable[1].remainingQuantity).toBe(1);
   });
 
-  describe("totalRefunded", () => {
-    it("sums existing refunds + requested amount", () => {
-      expect(totalRefunded([10, 15], 5)).toBe(30);
-    });
+  it("rejects quantities exceeding the remaining amount", () => {
+    const refundable = calculateRefundableItems(saleItems, 0, 0.65, [
+      {
+        saleItemId: "sale-item-1",
+        quantity: 1,
+        netAmount: 3.5,
+        taxAmount: 0.35,
+      },
+    ]);
 
-    it("returns just the requested amount when no prior refunds", () => {
-      expect(totalRefunded([], 20)).toBe(20);
-    });
+    expect(() =>
+      calculateRefund(refundable, [{ saleItemId: "sale-item-1", quantity: 1 }])
+    ).toThrowError(new RefundCalculationError("QUANTITY_EXCEEDS_REMAINING"));
+  });
+
+  it("rejects duplicate, unknown, and non-integer selections", () => {
+    const refundable = calculateRefundableItems(saleItems, 0, 0.65, []);
+
+    expect(() =>
+      calculateRefund(refundable, [
+        { saleItemId: "sale-item-1", quantity: 1 },
+        { saleItemId: "sale-item-1", quantity: 1 },
+      ])
+    ).toThrowError(new RefundCalculationError("DUPLICATE_ITEM"));
+    expect(() =>
+      calculateRefund(refundable, [{ saleItemId: "unknown", quantity: 1 }])
+    ).toThrowError(new RefundCalculationError("ITEM_NOT_FOUND"));
+    expect(() =>
+      calculateRefund(refundable, [{ saleItemId: "sale-item-1", quantity: 0.5 }])
+    ).toThrowError(new RefundCalculationError("INVALID_QUANTITY"));
   });
 });

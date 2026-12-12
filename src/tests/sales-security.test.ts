@@ -140,7 +140,9 @@ describe("POST /api/sales server-side enforcement", () => {
     vi.clearAllMocks();
     mockTx = {
       product: {
-        findMany: vi.fn().mockResolvedValue([{ id: "prod-1", name: "Coffee", price: "12.50" }]),
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ id: "prod-1", name: "Coffee", price: "12.50", cost: "4.25" }]),
         update: vi.fn().mockResolvedValue({}),
       },
       businessSettings: {
@@ -217,6 +219,7 @@ describe("POST /api/sales server-side enforcement", () => {
     expect(json.sale.total).toBe(27.5);
     expect(json.sale.items[0].name).toBe("Coffee");
     expect(json.sale.items[0].price).toBe(12.5);
+    expect(json.sale.items[0].unitCost).toBe(4.25);
   });
 
   it("rejects underpaid CASH and split-tender sales with 400", async () => {

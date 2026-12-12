@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "レシート",
     "refund": "返金",
+    "reason": "理由",
+    "refund_footer": "返金処理済み",
     "date": "日付",
     "cashier": "担当者",
     "items": "商品",
@@ -74,6 +76,8 @@
     "total": "合計",
     "actions": "操作",
     "refund": "返金",
+    "partially_refunded": "一部返金済み",
+    "remaining_quantity": "残り: {quantity}",
     "no_sales": "売上がありません",
     "export": "CSV エクスポート",
     "tax": "税金"

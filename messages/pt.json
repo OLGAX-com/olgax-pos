@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "Recibo",
     "refund": "REEMBOLSO",
+    "reason": "Motivo",
+    "refund_footer": "Reembolso processado",
     "date": "Data",
     "cashier": "Operador",
     "items": "Itens",
@@ -74,6 +76,8 @@
     "total": "Total",
     "actions": "Ações",
     "refund": "Reembolsar",
+    "partially_refunded": "Parcialmente reembolsado",
+    "remaining_quantity": "Restante: {quantity}",
     "no_sales": "Nenhuma venda ainda",
     "export": "Exportar CSV",
     "tax": "Imposto"

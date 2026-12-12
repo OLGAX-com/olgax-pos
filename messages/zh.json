@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "收据",
     "refund": "退款",
+    "reason": "原因",
+    "refund_footer": "退款已处理",
     "date": "日期",
     "cashier": "收银员",
     "items": "商品",
@@ -74,6 +76,8 @@
     "total": "合计",
     "actions": "操作",
     "refund": "退款",
+    "partially_refunded": "部分退款",
+    "remaining_quantity": "剩余：{quantity}",
     "no_sales": "暂无销售记录",
     "export": "导出 CSV",
     "tax": "税费"

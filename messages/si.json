@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "රිසිට්",
     "refund": "ආපසු ගෙවීම",
+    "reason": "හේතුව",
+    "refund_footer": "ආපසු ගෙවීම සම්පූර්ණයි",
     "date": "දිනය",
     "cashier": "අලෙවිකරු",
     "items": "භාණ්ඩ",
@@ -74,6 +76,8 @@
     "total": "එකතුව",
     "actions": "ක්‍රියා",
     "refund": "ආපසු ගෙවීම",
+    "partially_refunded": "අර්ධ වශයෙන් ආපසු ගෙවා ඇත",
+    "remaining_quantity": "ඉතිරි: {quantity}",
     "no_sales": "විකිණුම් නොමැත",
     "export": "CSV අපනයනය",
     "tax": "බදු"

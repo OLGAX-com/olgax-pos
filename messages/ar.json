@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "الإيصال",
     "refund": "استرداد",
+    "reason": "السبب",
+    "refund_footer": "تمت معالجة الاسترداد",
     "date": "التاريخ",
     "cashier": "الصراف",
     "items": "البنود",
@@ -74,6 +76,8 @@
     "total": "الإجمالي",
     "actions": "الإجراءات",
     "refund": "استرداد",
+    "partially_refunded": "مسترد جزئيًا",
+    "remaining_quantity": "المتبقي: {quantity}",
     "no_sales": "لا توجد مبيعات بعد",
     "export": "تصدير CSV",
     "tax": "الضريبة"

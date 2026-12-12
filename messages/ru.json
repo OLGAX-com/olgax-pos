@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "Чек",
     "refund": "ВОЗВРАТ",
+    "reason": "Причина",
+    "refund_footer": "Возврат обработан",
     "date": "Дата",
     "cashier": "Кассир",
     "items": "Товары",
@@ -74,6 +76,8 @@
     "total": "Итого",
     "actions": "Действия",
     "refund": "Возврат",
+    "partially_refunded": "Частично возвращено",
+    "remaining_quantity": "Осталось: {quantity}",
     "no_sales": "Продаж пока нет",
     "export": "Экспорт CSV",
     "tax": "Налог"

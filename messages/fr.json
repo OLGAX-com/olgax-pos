@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "Reçu",
     "refund": "REMBOURSEMENT",
+    "reason": "Motif",
+    "refund_footer": "Remboursement effectué",
     "date": "Date",
     "cashier": "Caissier",
     "items": "Articles",
@@ -74,6 +76,8 @@
     "total": "Total",
     "actions": "Actions",
     "refund": "Rembourser",
+    "partially_refunded": "Partiellement remboursé",
+    "remaining_quantity": "Restant : {quantity}",
     "no_sales": "Aucune vente",
     "export": "Exporter CSV",
     "tax": "Taxe"

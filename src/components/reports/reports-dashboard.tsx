@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useFormatCurrency } from "@/contexts/settings-context";
 import { escapeCsvCell } from "@/lib/csv";
@@ -83,26 +83,32 @@ export function ReportsDashboard() {
   const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
   const [lowStock, setLowStock] = useState<LowStockProduct[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
+  const requestId = useRef(0);
 
   const fetchData = useCallback(async () => {
+    const currentRequestId = ++requestId.current;
     setLoading(true);
     try {
-      let url = `/api/reports?range=${range}`;
+      let url = `/api/reports?range=${range}&excludeRefunds=${excludeRefunds}`;
       if (range === "custom" && from && to) url += `&from=${from}&to=${to}`;
       const res = await fetch(url);
       const data = await res.json();
+      if (currentRequestId !== requestId.current) return;
       setSummary(data.summary);
       setRevenueByDay(data.revenueByDay || []);
       setPieData(data.pieData || []);
       setTopProducts(data.topProducts || []);
       setLowStock(data.lowStock || []);
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestId.current) setLoading(false);
     }
-  }, [range, from, to]);
+  }, [range, from, to, excludeRefunds]);
 
   useEffect(() => {
     fetchData();
+    return () => {
+      requestId.current += 1;
+    };
   }, [fetchData]);
 
   function handlePrint() {
@@ -163,17 +169,11 @@ export function ReportsDashboard() {
     ? [
         {
           label: excludeRefunds ? t("net_revenue") : t("revenue"),
-          value: formatCurrency(
-            excludeRefunds
-              ? Math.max(0, summary.revenue - (summary.refundTotal ?? 0))
-              : summary.revenue
-          ),
+          value: formatCurrency(summary.revenue),
         },
         {
           label: excludeRefunds ? t("net_tax") : t("tax"),
-          value: formatCurrency(
-            excludeRefunds ? Math.max(0, summary.tax - (summary.refundTax ?? 0)) : summary.tax
-          ),
+          value: formatCurrency(summary.tax),
         },
         { label: t("gross_profit"), value: formatCurrency(summary.grossProfit ?? 0) },
         { label: t("transactions"), value: summary.transactions.toString() },

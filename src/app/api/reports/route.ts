@@ -2,6 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { calculateRefundReport } from "@/lib/refund-reporting";
+
+function parsePaymentLines(value: unknown): { method: string; amount: number }[] | null {
+  if (!Array.isArray(value)) return null;
+
+  const lines: { method: string; amount: number }[] = [];
+  for (const line of value) {
+    if (
+      typeof line !== "object" ||
+      line === null ||
+      Array.isArray(line) ||
+      !("method" in line) ||
+      !("amount" in line) ||
+      typeof line.method !== "string" ||
+      typeof line.amount !== "number" ||
+      !Number.isFinite(line.amount)
+    ) {
+      return null;
+    }
+    lines.push({ method: line.method, amount: line.amount });
+  }
+  return lines;
+}
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -11,6 +34,7 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = req.nextUrl;
   const range = searchParams.get("range") ?? "today";
+  const excludeRefunds = searchParams.get("excludeRefunds") === "true";
 
   const now = new Date();
   let start: Date;
@@ -36,126 +60,135 @@ export async function GET(req: NextRequest) {
       end.setTime(customEnd.getTime());
       break;
     }
-    default: // today
+    default:
       start = new Date(now);
       start.setHours(0, 0, 0, 0);
   }
 
-  const [sales, topProducts, voidedCount, refundSummary, lowStockProducts] = await Promise.all([
+  const [sales, refunds, voidedCount, lowStockProducts] = await Promise.all([
     prisma.sale.findMany({
-      where: { createdAt: { gte: start, lte: end }, status: "COMPLETED" },
+      where: {
+        createdAt: { gte: start, lte: end },
+        status: { in: ["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED"] },
+      },
       select: {
         id: true,
+        customerId: true,
         total: true,
-        subtotal: true,
         taxAmount: true,
         discountAmount: true,
         tipAmount: true,
         paymentMethod: true,
         paymentLines: true,
+        changeDue: true,
         createdAt: true,
         items: {
           select: {
-            price: true,
+            id: true,
+            name: true,
+            productId: true,
             quantity: true,
             total: true,
-            productId: true,
-            product: { select: { cost: true } },
+            unitCost: true,
           },
         },
-        customer: { select: { id: true } },
       },
       orderBy: { createdAt: "asc" },
     }),
-    prisma.saleItem.groupBy({
-      by: ["productId", "name"],
-      where: { sale: { createdAt: { gte: start, lte: end }, status: "COMPLETED" } },
-      _sum: { quantity: true, total: true },
-      orderBy: { _sum: { total: "desc" } },
-      take: 10,
-    }),
-    prisma.sale.count({ where: { createdAt: { gte: start, lte: end }, status: "VOIDED" } }),
-    prisma.refund.aggregate({
+    prisma.refund.findMany({
       where: { createdAt: { gte: start, lte: end } },
-      _count: { id: true },
-      _sum: { amount: true, taxAmount: true },
+      select: {
+        saleId: true,
+        amount: true,
+        taxAmount: true,
+        restoreStock: true,
+        createdAt: true,
+        sale: {
+          select: {
+            paymentMethod: true,
+            paymentLines: true,
+            changeDue: true,
+            total: true,
+          },
+        },
+        refundItems: {
+          select: {
+            saleItemId: true,
+            productId: true,
+            name: true,
+            quantity: true,
+            netAmount: true,
+            unitCost: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.sale.count({
+      where: { createdAt: { gte: start, lte: end }, status: "VOIDED" },
     }),
     prisma.product.findMany({
       where: { active: true },
-      select: { id: true, name: true, stock: true, lowStockThreshold: true, sku: true, category: true },
+      select: {
+        id: true,
+        name: true,
+        stock: true,
+        lowStockThreshold: true,
+        sku: true,
+        category: true,
+      },
       orderBy: { stock: "asc" },
       take: 100,
     }),
   ]);
 
-  const lowStock = lowStockProducts.filter((p) => p.stock <= p.lowStockThreshold);
-
-  const byDay: Record<string, { revenue: number; tax: number; transactions: number }> = {};
-  let totalRevenue = 0;
-  let totalTax = 0;
-  let totalTips = 0;
-  let totalGrossProfit = 0;
-  const paymentBreakdown: Record<string, number> = { CASH: 0, CARD: 0, OTHER: 0 };
-  const uniqueCustomers = new Set<string>();
-
-  for (const sale of sales) {
-    const day = sale.createdAt.toISOString().slice(0, 10);
-    if (!byDay[day]) byDay[day] = { revenue: 0, tax: 0, transactions: 0 };
-    const rev = parseFloat(sale.total.toString());
-    const tax = parseFloat(sale.taxAmount.toString());
-    byDay[day].revenue += rev;
-    byDay[day].tax += tax;
-    byDay[day].transactions += 1;
-    totalRevenue += rev;
-    totalTax += tax;
-    totalTips += parseFloat((sale.tipAmount ?? 0).toString());
-    if (sale.customer?.id) uniqueCustomers.add(sale.customer.id);
-
-    for (const item of sale.items) {
-      const itemRevenue = parseFloat(item.total.toString());
-      const unitCost = item.product?.cost ? parseFloat(item.product.cost.toString()) : 0;
-      totalGrossProfit += itemRevenue - unitCost * item.quantity;
-    }
-
-    const lines = sale.paymentLines as Array<{ method: string; amount: number }> | null;
-    if (lines && lines.length > 0) {
-      for (const line of lines) {
-        paymentBreakdown[line.method] = (paymentBreakdown[line.method] ?? 0) + line.amount;
-      }
-    } else {
-      paymentBreakdown[sale.paymentMethod] = (paymentBreakdown[sale.paymentMethod] ?? 0) + rev;
-    }
-  }
-
-  const revenueByDay = Object.entries(byDay)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, data]) => ({ date, ...data }));
-
-  const pieData = Object.entries(paymentBreakdown)
-    .filter(([, v]) => v > 0)
-    .map(([method, value]) => ({ method, value: Math.round(value * 100) / 100 }));
+  const metrics = calculateRefundReport(
+    sales.map((sale) => ({
+      id: sale.id,
+      customerId: sale.customerId,
+      createdAt: sale.createdAt,
+      total: Number(sale.total),
+      taxAmount: Number(sale.taxAmount),
+      discountAmount: Number(sale.discountAmount),
+      tipAmount: Number(sale.tipAmount ?? 0),
+      paymentMethod: sale.paymentMethod,
+      paymentLines: parsePaymentLines(sale.paymentLines),
+      changeDue: Number(sale.changeDue ?? 0),
+      items: sale.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        productId: item.productId,
+        quantity: item.quantity,
+        total: Number(item.total),
+        productCost: item.unitCost == null ? null : Number(item.unitCost),
+      })),
+    })),
+    refunds.map((refund) => ({
+      saleId: refund.saleId,
+      amount: Number(refund.amount),
+      taxAmount: Number(refund.taxAmount),
+      restoreStock: refund.restoreStock,
+      createdAt: refund.createdAt,
+      paymentMethod: refund.sale.paymentMethod,
+      paymentLines: parsePaymentLines(refund.sale.paymentLines),
+      changeDue: Number(refund.sale.changeDue ?? 0),
+      saleTotal: Number(refund.sale.total),
+      items: refund.refundItems.map((item) => ({
+        saleItemId: item.saleItemId,
+        productId: item.productId,
+        name: item.name,
+        quantity: item.quantity,
+        netAmount: Number(item.netAmount),
+        unitCost: item.unitCost == null ? null : Number(item.unitCost),
+      })),
+    })),
+    excludeRefunds
+  );
+  const lowStock = lowStockProducts.filter((product) => product.stock <= product.lowStockThreshold);
 
   return NextResponse.json({
-    summary: {
-      revenue: totalRevenue,
-      grossProfit: totalGrossProfit,
-      transactions: sales.length,
-      tips: totalTips,
-      avgTransaction: sales.length > 0 ? totalRevenue / sales.length : 0,
-      voidedCount,
-      refundCount: refundSummary._count.id,
-      refundTotal: parseFloat((refundSummary._sum.amount ?? 0).toString()),
-      tax: totalTax,
-      refundTax: parseFloat((refundSummary._sum.taxAmount ?? 0).toString()),
-      customerVisits: uniqueCustomers.size,
-    },
-    revenueByDay,
-    pieData,
-    topProducts: topProducts.map((p) => ({
-      name: p.name,
-      qty: p._sum.quantity ?? 0,
-      revenue: parseFloat((p._sum.total ?? 0).toString()),
-    })),
+    ...metrics,
+    summary: { ...metrics.summary, voidedCount },
     lowStock,
   });
 }

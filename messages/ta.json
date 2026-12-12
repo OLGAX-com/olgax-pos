@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "ரசீது",
     "refund": "பணம் திரும்ப",
+    "reason": "காரணம்",
+    "refund_footer": "பணம் திரும்பப்பெறப்பட்டது",
     "date": "தேதி",
     "cashier": "காசாளர்",
     "items": "பொருட்கள்",
@@ -74,6 +76,8 @@
     "total": "மொத்தம்",
     "actions": "செயல்கள்",
     "refund": "பணத்தை திரும்பப்பெறு",
+    "partially_refunded": "பகுதியாக பணம் திரும்பப்பெறப்பட்டது",
+    "remaining_quantity": "மீதம்: {quantity}",
     "no_sales": "விற்பனை இல்லை",
     "export": "CSV ஏற்றுமதி",
     "tax": "வரி"

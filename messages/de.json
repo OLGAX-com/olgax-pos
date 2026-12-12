@@ -38,6 +38,8 @@
   "receipt": {
     "receipt": "Quittung",
     "refund": "RÜCKERSTATTUNG",
+    "reason": "Grund",
+    "refund_footer": "Rückerstattung durchgeführt",
     "date": "Datum",
     "cashier": "Kassierer",
     "items": "Artikel",
@@ -74,6 +76,8 @@
     "total": "Gesamt",
     "actions": "Aktionen",
     "refund": "Rückerstattung",
+    "partially_refunded": "Teilweise erstattet",
+    "remaining_quantity": "Verbleibend: {quantity}",
     "no_sales": "Noch keine Verkäufe",
     "export": "CSV exportieren",
     "tax": "Steuer"
