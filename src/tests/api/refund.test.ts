@@ -9,8 +9,8 @@ type SaleItemFixture = {
   productId: string | null;
   quantity: number;
   price: number;
+  unitCost: number | null;
   total: number;
-  product: { cost: number | null } | null;
 };
 
 type SaleFixture = {
@@ -134,30 +134,55 @@ const { db, mockPrisma } = vi.hoisted(() => {
     },
   };
 
-  let transactionTail = Promise.resolve();
+  let saleLockTail = Promise.resolve();
   const mockPrisma = {
     ...client,
     $transaction: vi.fn(<T>(callback: (tx: typeof client) => Promise<T>) => {
-      const transaction = transactionTail.then(async () => {
-        const saleSnapshot = db.sale ? structuredClone(db.sale) : null;
-        const refundSnapshot = structuredClone(db.refunds);
-        const stockSnapshot = new Map(db.stock);
-        const adjustmentSnapshot = structuredClone(db.adjustments);
+      const lockState: { release: (() => void) | null } = { release: null };
+      const transactionState: {
+        snapshot: {
+          sale: SaleFixture | null;
+          refunds: typeof db.refunds;
+          stock: Map<string, number>;
+          adjustments: typeof db.adjustments;
+        } | null;
+      } = { snapshot: null };
+      const txClient = {
+        ...client,
+        sale: {
+          ...client.sale,
+          updateMany: vi.fn(async (args: Parameters<typeof client.sale.updateMany>[0]) => {
+            const previousLock = saleLockTail;
+            saleLockTail = new Promise<void>((resolve) => {
+              lockState.release = resolve;
+            });
+            await previousLock;
+            transactionState.snapshot = {
+              sale: db.sale ? structuredClone(db.sale) : null,
+              refunds: structuredClone(db.refunds),
+              stock: new Map(db.stock),
+              adjustments: structuredClone(db.adjustments),
+            };
+            return client.sale.updateMany(args);
+          }),
+        },
+      };
+
+      return (async () => {
         try {
-          return await callback(client);
+          return await callback(txClient);
         } catch (error) {
-          db.sale = saleSnapshot;
-          db.refunds = refundSnapshot;
-          db.stock = stockSnapshot;
-          db.adjustments = adjustmentSnapshot;
+          if (transactionState.snapshot) {
+            db.sale = transactionState.snapshot.sale;
+            db.refunds = transactionState.snapshot.refunds;
+            db.stock = transactionState.snapshot.stock;
+            db.adjustments = transactionState.snapshot.adjustments;
+          }
           throw error;
+        } finally {
+          lockState.release?.();
         }
-      });
-      transactionTail = transaction.then(
-        () => undefined,
-        () => undefined
-      );
-      return transaction;
+      })();
     }),
   };
 
@@ -206,8 +231,8 @@ describe("POST /api/sales/[id]/refund", () => {
           productId: "product-1",
           quantity: 2,
           price: 3.5,
+          unitCost: 0.5,
           total: 7,
-          product: { cost: 0.5 },
         },
         {
           id: "item-2",
@@ -215,8 +240,8 @@ describe("POST /api/sales/[id]/refund", () => {
           productId: "product-2",
           quantity: 1,
           price: 3,
+          unitCost: 0.75,
           total: 3,
-          product: { cost: 0.75 },
         },
       ],
     };
@@ -240,6 +265,7 @@ describe("POST /api/sales/[id]/refund", () => {
     expect(db.sale?.status).toBe("PARTIALLY_REFUNDED");
     expect(db.stock.get("product-1")).toBe(6);
     expect(db.adjustments).toHaveLength(1);
+    expect(db.refunds[0].refundItems[0].unitCost).toBe(0.5);
 
     const second = await refundRequest([
       { saleItemId: "item-1", quantity: 1 },

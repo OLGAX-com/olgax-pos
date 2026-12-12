@@ -80,6 +80,7 @@ export async function GET(req: NextRequest) {
         tipAmount: true,
         paymentMethod: true,
         paymentLines: true,
+        changeDue: true,
         createdAt: true,
         items: {
           select: {
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
             productId: true,
             quantity: true,
             total: true,
-            product: { select: { cost: true } },
+            unitCost: true,
           },
         },
       },
@@ -102,6 +103,14 @@ export async function GET(req: NextRequest) {
         taxAmount: true,
         restoreStock: true,
         createdAt: true,
+        sale: {
+          select: {
+            paymentMethod: true,
+            paymentLines: true,
+            changeDue: true,
+            total: true,
+          },
+        },
         refundItems: {
           select: {
             saleItemId: true,
@@ -144,13 +153,14 @@ export async function GET(req: NextRequest) {
       tipAmount: Number(sale.tipAmount ?? 0),
       paymentMethod: sale.paymentMethod,
       paymentLines: parsePaymentLines(sale.paymentLines),
+      changeDue: Number(sale.changeDue ?? 0),
       items: sale.items.map((item) => ({
         id: item.id,
         name: item.name,
         productId: item.productId,
         quantity: item.quantity,
         total: Number(item.total),
-        productCost: item.product?.cost == null ? null : Number(item.product.cost),
+        productCost: item.unitCost == null ? null : Number(item.unitCost),
       })),
     })),
     refunds.map((refund) => ({
@@ -159,6 +169,10 @@ export async function GET(req: NextRequest) {
       taxAmount: Number(refund.taxAmount),
       restoreStock: refund.restoreStock,
       createdAt: refund.createdAt,
+      paymentMethod: refund.sale.paymentMethod,
+      paymentLines: parsePaymentLines(refund.sale.paymentLines),
+      changeDue: Number(refund.sale.changeDue ?? 0),
+      saleTotal: Number(refund.sale.total),
       items: refund.refundItems.map((item) => ({
         saleItemId: item.saleItemId,
         productId: item.productId,

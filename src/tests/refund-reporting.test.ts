@@ -15,6 +15,7 @@ const sale: RefundReportSale = {
   tipAmount: 0,
   paymentMethod: "CASH",
   paymentLines: null,
+  changeDue: 0,
   items: [
     {
       id: "sale-item-1",
@@ -41,6 +42,10 @@ const refund: RefundReportRefund = {
   taxAmount: 0.35,
   restoreStock: true,
   createdAt: new Date("2026-12-10T13:00:00.000Z"),
+  paymentMethod: "CASH",
+  paymentLines: null,
+  changeDue: 0,
+  saleTotal: 7.15,
   items: [
     {
       saleItemId: "sale-item-1",
@@ -112,6 +117,53 @@ describe("calculateRefundReport", () => {
       { method: "CASH", value: 1.85 },
       { method: "CARD", value: 1.45 },
     ]);
+  });
+
+  it("subtracts cash change before allocating split-tender refunds", () => {
+    const changedSale = {
+      ...sale,
+      total: 10,
+      taxAmount: 0,
+      discountAmount: 0,
+      changeDue: 5,
+      paymentLines: [
+        { method: "CASH", amount: 10 },
+        { method: "CARD", amount: 5 },
+      ],
+      items: [{ ...sale.items[0], total: 10, quantity: 1 }],
+    };
+    const fullRefund = {
+      ...refund,
+      amount: 10,
+      taxAmount: 0,
+      saleTotal: 10,
+      items: [],
+    };
+    const report = calculateRefundReport([changedSale], [fullRefund], true);
+
+    expect(report.pieData).toEqual([]);
+  });
+
+  it("uses original tender metadata for refunds of sales outside the report period", () => {
+    const currentSale = {
+      ...sale,
+      total: 10,
+      taxAmount: 0,
+      discountAmount: 0,
+      items: [{ ...sale.items[0], total: 10, quantity: 1 }],
+    };
+    const priorSaleRefund = {
+      ...refund,
+      saleId: "sale-from-yesterday",
+      amount: 4,
+      taxAmount: 0,
+      saleTotal: 10,
+      items: [],
+    };
+    const report = calculateRefundReport([currentSale], [priorSaleRefund], true);
+
+    expect(report.summary.revenue).toBe(6);
+    expect(report.pieData).toEqual([{ method: "CASH", value: 6 }]);
   });
 
   it("does not reverse cost of goods when returned stock is not restored", () => {

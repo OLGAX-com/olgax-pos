@@ -69,9 +69,10 @@ export async function POST(req: NextRequest) {
         id: string;
         name: string;
         price: { toString(): string };
+        cost: { toString(): string } | null;
       }> = await tx.product.findMany({
         where: { id: { in: productIds }, active: true },
-        select: { id: true, name: true, price: true },
+        select: { id: true, name: true, price: true, cost: true },
       });
       const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
@@ -205,14 +206,18 @@ export async function POST(req: NextRequest) {
           changeDue,
           notes: note,
           items: {
-            create: pricedItems.map((i) => ({
-              productId: i.productId,
-              name: i.name,
-              price: i.price,
-              quantity: i.quantity,
-              total: i.total,
-              notes: i.notes ?? undefined,
-            })),
+            create: pricedItems.map((i) => {
+              const cost = productMap.get(i.productId)?.cost;
+              return {
+                productId: i.productId,
+                name: i.name,
+                price: i.price,
+                unitCost: cost == null ? null : parseFloat(cost.toString()),
+                quantity: i.quantity,
+                total: i.total,
+                notes: i.notes ?? undefined,
+              };
+            }),
           },
         },
         include: { items: true },

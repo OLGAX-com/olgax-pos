@@ -90,7 +90,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const sale = await tx.sale.findUnique({
         where: { id: saleId },
         include: {
-          items: { include: { product: { select: { cost: true } } } },
+          items: true,
           refunds: {
             select: {
               refundItems: {
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           quantity: item.quantity,
           price: Number(item.price),
           total: Number(item.total),
-          unitCost: item.product?.cost == null ? null : Number(item.product.cost),
+          unitCost: item.unitCost == null ? null : Number(item.unitCost),
         })),
         Number(sale.discountAmount),
         Number(sale.taxAmount),

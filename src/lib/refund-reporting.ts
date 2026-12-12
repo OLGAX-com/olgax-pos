@@ -10,6 +10,7 @@ export interface RefundReportSale {
   tipAmount: number;
   paymentMethod: string;
   paymentLines: { method: string; amount: number }[] | null;
+  changeDue: number;
   items: {
     id: string;
     name: string;
@@ -26,6 +27,10 @@ export interface RefundReportRefund {
   taxAmount: number;
   restoreStock: boolean;
   createdAt: Date;
+  paymentMethod: string;
+  paymentLines: { method: string; amount: number }[] | null;
+  changeDue: number;
+  saleTotal: number;
   items: {
     saleItemId: string | null;
     productId: string | null;
@@ -91,6 +96,25 @@ function productKey(productId: string | null, name: string): string {
   return productId ? `product:${productId}` : `name:${name}`;
 }
 
+function getNetPaymentLines(
+  paymentMethod: string,
+  paymentLines: { method: string; amount: number }[] | null,
+  total: number,
+  changeDue: number
+): { method: string; amount: number }[] {
+  if (!paymentLines?.length) return [{ method: paymentMethod, amount: total }];
+
+  let remainingChange = Math.max(0, roundCurrency(changeDue));
+  return paymentLines
+    .map((line) => {
+      if (line.method !== "CASH" || remainingChange === 0) return line;
+      const changeFromLine = Math.min(Math.max(0, line.amount), remainingChange);
+      remainingChange = roundCurrency(remainingChange - changeFromLine);
+      return { ...line, amount: roundCurrency(line.amount - changeFromLine) };
+    })
+    .filter((line) => line.amount > 0);
+}
+
 export function calculateRefundReport(
   sales: RefundReportSale[],
   refunds: RefundReportRefund[],
@@ -149,9 +173,12 @@ export function calculateRefundReport(
       productTotals.set(key, product);
     });
 
-    const lines = sale.paymentLines?.length
-      ? sale.paymentLines
-      : [{ method: sale.paymentMethod, amount: sale.total }];
+    const lines = getNetPaymentLines(
+      sale.paymentMethod,
+      sale.paymentLines,
+      sale.total,
+      sale.changeDue
+    );
     paymentLinesBySale.set(sale.id, lines);
     for (const line of lines) {
       paymentBreakdown[line.method] = (paymentBreakdown[line.method] ?? 0) + line.amount;
@@ -177,7 +204,18 @@ export function calculateRefundReport(
     day.refundTax = roundCurrency(day.refundTax + refund.taxAmount);
     dailyTotals.set(date, day);
 
-    if (excludeRefunds && paymentLinesBySale.has(refund.saleId)) {
+    if (excludeRefunds) {
+      if (!paymentLinesBySale.has(refund.saleId)) {
+        paymentLinesBySale.set(
+          refund.saleId,
+          getNetPaymentLines(
+            refund.paymentMethod,
+            refund.paymentLines,
+            refund.saleTotal,
+            refund.changeDue
+          )
+        );
+      }
       refundedAmountBySale.set(
         refund.saleId,
         roundCurrency((refundedAmountBySale.get(refund.saleId) ?? 0) + refund.amount)
