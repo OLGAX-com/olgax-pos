@@ -5,11 +5,15 @@ import { prisma } from "@/lib/db";
 import { pluginRegistry } from "@/lib/plugins";
 import { serialize } from "@/lib/serialize";
 import {
+  AMOUNT_TOO_LARGE_CODE,
+  AMOUNT_TOO_LARGE_MESSAGE,
   computeSaleTotals,
+  isAmountTooLargeError,
   resolveEffectiveTaxRate,
   roundCurrency,
   SaleHttpError,
   saleSchema,
+  validateAmountLimits,
   validatePaymentCoverage,
   type PricedSaleItem,
   type UpdatedCartItemPrice,
@@ -24,6 +28,16 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const parsed = saleSchema.safeParse(body);
   if (!parsed.success) {
+    if (isAmountTooLargeError(parsed.error)) {
+      return NextResponse.json(
+        {
+          error: AMOUNT_TOO_LARGE_MESSAGE,
+          code: AMOUNT_TOO_LARGE_CODE,
+          details: parsed.error.flatten(),
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
@@ -167,6 +181,11 @@ export async function POST(req: NextRequest) {
         tipAmount: tipAmount ?? 0,
         loyaltyDiscount,
       });
+
+      // Sale and SaleItem amounts are Decimal(10, 2) columns. The discount is
+      // at most the subtotal, tax at most the total and change at most the
+      // amount paid, so bounding these also bounds the rest.
+      validateAmountLimits([...pricedItems.map((i) => i.total), subtotal, total, paidTotal]);
 
       const appliedLoyaltyDiscount = Math.max(0, roundCurrency(totalDiscount - discountValue));
       const appliedLoyaltyPoints =

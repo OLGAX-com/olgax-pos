@@ -33,7 +33,9 @@
     "out_of_stock": "품절",
     "loyalty_points": "적립 포인트",
     "redeem_points": "포인트 사용",
-    "earn_points": "{points} 포인트를 적립합니다"
+    "earn_points": "{points} 포인트를 적립합니다",
+    "amount_too_large": "금액이 허용 최대값 {max}을(를) 초과합니다.",
+    "sale_failed": "판매를 완료할 수 없습니다. 다시 시도해 주세요."
   },
   "receipt": {
     "receipt": "영수증",
