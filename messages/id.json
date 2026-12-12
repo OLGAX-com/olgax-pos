@@ -33,7 +33,9 @@
     "out_of_stock": "Stok habis",
     "loyalty_points": "Poin loyalitas",
     "redeem_points": "Tukar poin",
-    "earn_points": "Anda akan mendapat {points} poin"
+    "earn_points": "Anda akan mendapat {points} poin",
+    "amount_too_large": "Jumlah melebihi nilai maksimum yang diizinkan, yaitu {max}.",
+    "sale_failed": "Penjualan tidak dapat diselesaikan. Silakan coba lagi."
   },
   "receipt": {
     "receipt": "Struk",

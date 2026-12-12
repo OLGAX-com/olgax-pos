@@ -33,7 +33,9 @@
     "out_of_stock": "在庫切れ",
     "loyalty_points": "ポイント",
     "redeem_points": "ポイント利用",
-    "earn_points": "{points}ポイント獲得予定"
+    "earn_points": "{points}ポイント獲得予定",
+    "amount_too_large": "金額が上限値 {max} を超えています。",
+    "sale_failed": "販売を完了できませんでした。もう一度お試しください。"
   },
   "receipt": {
     "receipt": "レシート",

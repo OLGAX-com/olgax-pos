@@ -12,6 +12,27 @@ export class SaleHttpError extends Error {
   }
 }
 
+/**
+ * Largest money amount the database can store. Sale and SaleItem money
+ * amounts are `Decimal(10, 2)` columns in prisma/schema.prisma: 10 digits in
+ * total with 2 after the decimal point, so at most 99,999,999.99. Larger
+ * values make the insert fail with a numeric overflow.
+ */
+export const MAX_MONEY_AMOUNT = 99_999_999.99;
+
+/** Error code returned by the sale API when an amount exceeds MAX_MONEY_AMOUNT. */
+export const AMOUNT_TOO_LARGE_CODE = "AMOUNT_TOO_LARGE";
+
+/**
+ * MAX_MONEY_AMOUNT written with both decimal places, for messages. Formatting
+ * it with a currency that has fewer decimals would round it up to 100,000,000.
+ */
+export const MAX_MONEY_AMOUNT_LABEL = "99,999,999.99";
+
+export const AMOUNT_TOO_LARGE_MESSAGE = `Amount exceeds the maximum allowed value of ${MAX_MONEY_AMOUNT_LABEL}`;
+
+const moneyAmount = () => z.number().min(0).max(MAX_MONEY_AMOUNT, AMOUNT_TOO_LARGE_MESSAGE);
+
 export interface UpdatedCartItemPrice {
   productId: string;
   name: string;
@@ -26,25 +47,25 @@ export const saleSchema = z
         z.object({
           productId: z.string().min(1),
           name: z.string().optional(),
-          price: z.number().min(0).optional(),
+          price: moneyAmount().optional(),
           quantity: z.number().int().min(1),
           notes: z.string().optional(),
         })
       )
       .min(1),
     paymentMethod: z.enum(["CASH", "CARD", "OTHER"]).default("CASH"),
-    amountTendered: z.number().min(0).optional(),
+    amountTendered: moneyAmount().optional(),
     paymentLines: z
       .array(
         z.object({
           method: z.enum(["CASH", "CARD", "OTHER"]),
-          amount: z.number().min(0),
+          amount: moneyAmount(),
         })
       )
       .optional(),
-    tipAmount: z.number().min(0).default(0),
+    tipAmount: moneyAmount().default(0),
     taxRate: z.number().min(0).max(1).optional(),
-    discountAmount: z.number().min(0).default(0),
+    discountAmount: moneyAmount().default(0),
     discountType: z.enum(["fixed", "percent"]).default("fixed"),
     note: z.string().optional(),
     customerId: z.string().optional(),
@@ -57,6 +78,21 @@ export const saleSchema = z
   });
 
 export type SalePayload = z.infer<typeof saleSchema>;
+
+/** True when sale validation failed because an amount exceeds MAX_MONEY_AMOUNT. */
+export function isAmountTooLargeError(error: z.ZodError): boolean {
+  return error.issues.some((issue) => issue.message === AMOUNT_TOO_LARGE_MESSAGE);
+}
+
+/**
+ * Reject a sale whose computed or derived amounts (line totals, subtotal,
+ * total, amount paid) cannot be stored in a `Decimal(10, 2)` column.
+ */
+export function validateAmountLimits(amounts: number[]): void {
+  if (amounts.some((amount) => !Number.isFinite(amount) || Math.abs(amount) > MAX_MONEY_AMOUNT)) {
+    throw new SaleHttpError(AMOUNT_TOO_LARGE_MESSAGE, 400, { code: AMOUNT_TOO_LARGE_CODE });
+  }
+}
 
 /** Round currency amounts to 2 decimal places. */
 export function roundCurrency(value: number): number {

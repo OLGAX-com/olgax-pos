@@ -90,6 +90,39 @@ describe("saleSchema & pricing helpers", () => {
     expect(res.success).toBe(true);
   });
 
+  // Sale money columns are Decimal(10, 2) in prisma/schema.prisma, so the
+  // largest storable amount is 99,999,999.99 (#54).
+  it.each([
+    ["tipAmount", { tipAmount: 100_000_000 }],
+    ["discountAmount", { discountAmount: 100_000_000 }],
+    ["amountTendered", { amountTendered: 100_000_000 }],
+    ["paymentLines.amount", { paymentLines: [{ method: "CARD", amount: 100_000_000 }] }],
+  ])("rejects %s above the Decimal(10, 2) maximum", (_field, extra) => {
+    const res = saleSchema.safeParse({
+      items: [{ productId: "p1", quantity: 1 }],
+      ...extra,
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("rejects an item price above the Decimal(10, 2) maximum", () => {
+    const res = saleSchema.safeParse({
+      items: [{ productId: "p1", price: 100_000_000, quantity: 1 }],
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("accepts money amounts equal to the Decimal(10, 2) maximum", () => {
+    const res = saleSchema.safeParse({
+      items: [{ productId: "p1", price: 99_999_999.99, quantity: 1 }],
+      tipAmount: 99_999_999.99,
+      discountAmount: 99_999_999.99,
+      amountTendered: 99_999_999.99,
+      paymentLines: [{ method: "CARD", amount: 99_999_999.99 }],
+    });
+    expect(res.success).toBe(true);
+  });
+
   it("rejects tax rate override for non-ADMIN users", () => {
     expect(() => resolveEffectiveTaxRate(0, 0.1, "CASHIER")).toThrowError(SaleHttpError);
     expect(resolveEffectiveTaxRate(0.1, 0.1, "CASHIER")).toBe(0.1);
@@ -311,6 +344,81 @@ describe("POST /api/sales server-side enforcement", () => {
 
     const res = await createSale(req);
     expect(res.status).toBe(400);
+  });
+
+  it("rejects a tip too large to store with a readable 400 instead of a 500 (#54)", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+
+    const req = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 1 }],
+        paymentMethod: "CARD",
+        tipAmount: 25_252_525_252_525,
+      }),
+    });
+
+    const res = await createSale(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.code).toBe("AMOUNT_TOO_LARGE");
+    expect(typeof json.error).toBe("string");
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects sales whose computed amounts exceed the Decimal(10, 2) maximum with 400 (#54)", async () => {
+    mockGetSession.mockResolvedValue({
+      user: { id: "cashier-1", role: "CASHIER" },
+    });
+
+    // Tip is within the field limit, but subtotal + tax + tip is not
+    const totalReq = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 1 }],
+        paymentMethod: "CARD",
+        tipAmount: 99_999_999.99,
+      }),
+    });
+    const totalRes = await createSale(totalReq);
+    expect(totalRes.status).toBe(400);
+    expect((await totalRes.json()).code).toBe("AMOUNT_TOO_LARGE");
+
+    // Line total (price x quantity) overflows SaleItem.total
+    mockTx.product.findMany.mockResolvedValue([
+      { id: "prod-1", name: "Coffee", price: "99999999.99" },
+    ]);
+    const lineReq = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 2 }],
+        paymentMethod: "CARD",
+      }),
+    });
+    const lineRes = await createSale(lineReq);
+    expect(lineRes.status).toBe(400);
+    expect((await lineRes.json()).code).toBe("AMOUNT_TOO_LARGE");
+
+    // Split-tender lines are each within the limit, but their sum
+    // (stored as amountTendered) is not
+    mockTx.product.findMany.mockResolvedValue([{ id: "prod-1", name: "Coffee", price: "12.50" }]);
+    const splitReq = new NextRequest("http://localhost/api/sales", {
+      method: "POST",
+      body: JSON.stringify({
+        items: [{ productId: "prod-1", quantity: 1 }],
+        paymentLines: [
+          { method: "CASH", amount: 60_000_000 },
+          { method: "CARD", amount: 60_000_000 },
+        ],
+      }),
+    });
+    const splitRes = await createSale(splitReq);
+    expect(splitRes.status).toBe(400);
+    expect((await splitRes.json()).code).toBe("AMOUNT_TOO_LARGE");
+
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
   });
 
   it("rejects inactive or unknown products with 400", async () => {

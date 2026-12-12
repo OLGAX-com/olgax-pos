@@ -33,7 +33,9 @@
     "out_of_stock": "තොගය නැත",
     "loyalty_points": "පක්ෂපාතිත්ව ලකුණු",
     "redeem_points": "ලකුණු භාවිතා කරන්න",
-    "earn_points": "ඔබ {points} ලකුණු උපයනු ඇත"
+    "earn_points": "ඔබ {points} ලකුණු උපයනු ඇත",
+    "amount_too_large": "මුදල උපරිම අවසර ලත් අගය වන {max} ඉක්මවයි.",
+    "sale_failed": "විකිණීම සම්පූර්ණ කළ නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න."
   },
   "receipt": {
     "receipt": "රිසිට්",
