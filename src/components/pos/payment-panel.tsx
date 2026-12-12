@@ -555,13 +555,16 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
                         <div className="relative flex-1">
                           <input
                             type="number"
+                            min={0}
+                            max={100}
+                            step="any"
                             placeholder={(taxRate * 100).toString()}
-                            className="w-full rounded-md border bg-background px-2 py-1.5 text-xs pr-6"
+                            className="w-full rounded-md border bg-background px-2 py-1.5 text-xs pr-6 invalid:border-destructive"
                             autoFocus
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
                                 const val = parseFloat(e.currentTarget.value);
-                                if (!isNaN(val)) {
+                                if (!isNaN(val) && val >= 0 && val <= 100) {
                                   setTaxRate(val / 100);
                                   setShowTaxEdit(false);
                                 }
@@ -575,7 +578,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
                             const input = e.currentTarget.previousElementSibling?.querySelector('input');
                             if (input) {
                                const val = parseFloat(input.value);
-                               if (!isNaN(val)) {
+                               if (!isNaN(val) && val >= 0 && val <= 100) {
                                  setTaxRate(val / 100);
                                  setShowTaxEdit(false);
                                }
