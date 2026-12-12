@@ -45,6 +45,7 @@ export default async function SalesPage() {
             },
           },
         },
+        customer: { select: { name: true } },
         user: { select: { name: true } },
       },
       orderBy: { createdAt: "desc" },

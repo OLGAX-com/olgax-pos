@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Receipt } from "@/components/receipt/receipt";
 import { ReceiptModalShell } from "@/components/receipt/receipt-modal-shell";
+import { useSettings } from "@/contexts/settings-context";
 
 interface RefundItem {
   name: string;
@@ -16,52 +16,29 @@ interface RefundReceiptModalProps {
   open: boolean;
   onClose: () => void;
   saleId?: string;
+  customerName?: string | null;
   items: RefundItem[];
   refundTotal: number;
   taxAmount: number;
   reason?: string;
 }
 
-interface ReceiptSettings {
-  name: string;
-  logoUrl: string | null;
-  currency: string;
-  currencyDecimals: number;
-  taxName: string;
-  receiptFooter: string;
-}
-
-const FALLBACK_SETTINGS: ReceiptSettings = {
-  name: "My Store",
-  logoUrl: null,
-  currency: "$",
-  currencyDecimals: 2,
-  taxName: "Tax",
-  receiptFooter: "",
-};
-
 export function RefundReceiptModal({
   open,
   onClose,
   saleId,
+  customerName,
   items,
   refundTotal,
   taxAmount,
   reason,
 }: RefundReceiptModalProps) {
   const t = useTranslations("receipt");
-  const [settings, setSettings] = useState<ReceiptSettings>(FALLBACK_SETTINGS);
-
-  useEffect(() => {
-    if (!open) return;
-    fetch("/api/settings")
-      .then((r) => r.json())
-      .then((d) => setSettings({ ...FALLBACK_SETTINGS, ...d }))
-      .catch(() => {});
-  }, [open]);
+  const { settings } = useSettings();
 
   const receiptData = {
     saleId,
+    customerName: customerName ?? undefined,
     items,
     subtotal: refundTotal,
     discountAmount: 0,

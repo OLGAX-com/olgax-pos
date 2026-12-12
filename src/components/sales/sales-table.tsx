@@ -34,6 +34,7 @@ interface Sale {
       taxAmount: { toString(): string };
     }[];
   }[];
+  customer: { name: string } | null;
   user: { name: string } | null;
 }
 
@@ -144,6 +145,16 @@ export function SalesTable({ sales }: SalesTableProps) {
                 sale.items.map((item) => parseFloat(item.total.toString())),
                 saleTax
               );
+              const refundedQuantities = new Map<string, number>();
+              for (const refund of sale.refunds) {
+                for (const item of refund.refundItems) {
+                  if (!item.saleItemId) continue;
+                  refundedQuantities.set(
+                    item.saleItemId,
+                    (refundedQuantities.get(item.saleItemId) ?? 0) + item.quantity
+                  );
+                }
+              }
 
               const detailRow = (
                 <tr className="bg-muted/20" key={`${saleKey}-details`}>
@@ -161,6 +172,10 @@ export function SalesTable({ sales }: SalesTableProps) {
                       <tbody>
                         {sale.items.map((item, i) => {
                           const itemKey = `${item.id ?? "no-item-id"}-${saleKey}-${i}`;
+                          const refundedQuantity = Math.min(
+                            item.quantity,
+                            refundedQuantities.get(item.id) ?? 0
+                          );
                           return (
                             <Fragment key={itemKey}>
                               <tr>
@@ -181,6 +196,20 @@ export function SalesTable({ sales }: SalesTableProps) {
                                     className="text-muted-foreground pb-1 pl-3 text-[10px] italic"
                                   >
                                     {item.notes}
+                                  </td>
+                                </tr>
+                              )}
+                              {(sale.status === "PARTIALLY_REFUNDED" ||
+                                sale.status === "REFUNDED") && (
+                                <tr>
+                                  <td
+                                    colSpan={5}
+                                    className="text-muted-foreground pb-1 pl-3 text-[10px]"
+                                  >
+                                    {t("refund")}: {refundedQuantity} ·{" "}
+                                    {t("remaining_quantity", {
+                                      quantity: item.quantity - refundedQuantity,
+                                    })}
                                   </td>
                                 </tr>
                               )}
@@ -210,6 +239,7 @@ export function SalesTable({ sales }: SalesTableProps) {
       {refunding && (
         <RefundModal
           saleId={refunding.id}
+          customerName={refunding.customer?.name}
           saleTotal={parseFloat(refunding.total.toString())}
           discountAmount={parseFloat(refunding.discountAmount.toString())}
           saleTax={parseFloat(refunding.taxAmount.toString())}

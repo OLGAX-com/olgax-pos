@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { requireAdminPage } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { serialize } from "@/lib/serialize";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Customer Profile" };
 
 export default async function CustomerProfilePage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
+  const t = await getTranslations("sales");
   const { id } = await params;
   const businessSettings = await prisma.businessSettings.findUnique({ where: { id: "singleton" } });
   const formatCurrency = (amount: number | string) =>
@@ -138,7 +140,9 @@ export default async function CustomerProfilePage({ params }: { params: Promise<
                               : "text-green-600"
                         }`}
                       >
-                        {sale.status}
+                        {sale.status === "PARTIALLY_REFUNDED"
+                          ? t("partially_refunded")
+                          : sale.status}
                       </span>
                       <span className="text-sm font-semibold">
                         {formatCurrency(parseFloat(sale.total.toString()))}

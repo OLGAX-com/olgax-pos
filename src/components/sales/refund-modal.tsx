@@ -15,6 +15,7 @@ import {
 
 interface RefundModalProps {
   saleId: string;
+  customerName?: string | null;
   saleTotal: number;
   discountAmount: number;
   saleTax: number;
@@ -48,6 +49,7 @@ interface RefundApiResponse {
 
 export function RefundModal({
   saleId,
+  customerName,
   saleTotal,
   discountAmount,
   saleTax,
@@ -159,6 +161,7 @@ export function RefundModal({
         open={showReceipt}
         onClose={onClose}
         saleId={saleId}
+        customerName={customerName}
         items={committedItems}
         refundTotal={committedTotal}
         taxAmount={committedTax}
