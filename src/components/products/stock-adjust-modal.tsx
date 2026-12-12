@@ -14,6 +14,20 @@ const REASONS: { value: StockAdjReason; label: string; sign: 1 | -1 }[] = [
   { value: "THEFT", label: "Theft / Loss", sign: -1 },
 ];
 
+type ApiError = string | { formErrors?: string[]; fieldErrors?: Record<string, string[]> };
+
+async function readErrorMessage(res: Response): Promise<string> {
+  const fallback = "Failed to save adjustment";
+  const data: { error?: ApiError } | null = await res.json().catch(() => null);
+  const error = data?.error;
+  if (typeof error === "string") return error;
+  const messages = [
+    ...(error?.formErrors ?? []),
+    ...Object.values(error?.fieldErrors ?? {}).flat(),
+  ];
+  return messages.length > 0 ? messages.join(", ") : fallback;
+}
+
 interface StockAdjustModalProps {
   productId: string;
   productName: string;
@@ -48,11 +62,10 @@ export function StockAdjustModal({
       const res = await fetch("/api/stock-adjustments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId, quantity: delta, reason, note: note || undefined }),
+        body: JSON.stringify({ productId, delta, reason, note: note || undefined }),
       });
       if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error ?? "Failed to save adjustment");
+        throw new Error(await readErrorMessage(res));
       }
       router.refresh();
       onClose();

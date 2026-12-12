@@ -480,7 +480,7 @@ describe("API routes authentication & RBAC enforcement", () => {
     mockPrisma.supplier.findMany.mockResolvedValue([]);
     mockPrisma.supplier.create.mockResolvedValue({ id: "s1", name: "Acme Beans" });
     mockPrisma.stockAdjustment.findMany.mockResolvedValue([]);
-    mockPrisma.$transaction.mockResolvedValue([{ id: "adj1" }, { id: "p1" }]);
+    mockPrisma.$transaction.mockResolvedValue({ ok: true, adjustment: { id: "adj1" } });
 
     expect(
       (await getSuppliers(new NextRequest("http://localhost/api/suppliers")))
