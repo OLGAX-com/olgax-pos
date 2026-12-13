@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useCartStore, PaymentMethod } from "@/store/cart";
 import { useFormatCurrency } from "@/contexts/settings-context";
 import { useRouter } from "next/navigation";
+import { AMOUNT_TOO_LARGE_CODE, MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from "@/lib/sale-pricing";
 import { PauseCircle, ClipboardList, SplitSquareHorizontal, X, Percent, RotateCcw, Star } from "lucide-react";
 
 export interface CompletedSalePayload {
@@ -163,6 +164,21 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     const { items: cartItems, discountAmount, discountType, note } = useCartStore.getState();
 
     try {
+      const amounts = [
+        tipAmount,
+        tot,
+        discountType === "fixed" ? discountAmount : 0,
+        // amountTendered is only sent for cash sales (see below)
+        ...(splitMode
+          ? paymentLines.map((l) => l.amount)
+          : paymentMethod === "CASH"
+            ? [amountTendered]
+            : []),
+      ];
+      if (amounts.some((amount) => amount > MAX_MONEY_AMOUNT)) {
+        throw new Error(t("amount_too_large", { max: MAX_MONEY_AMOUNT_LABEL }));
+      }
+
       const body: Record<string, unknown> = {
         items: cartItems.map((i) => ({
           productId: i.productId,
@@ -197,12 +213,24 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       });
 
       if (!res.ok) {
-        const resp = await res.json();
-        if (res.status === 409 && resp.code === "PRICE_CHANGED" && Array.isArray(resp.updatedItems)) {
+        // The error body may not be JSON (e.g. an unhandled server error)
+        const resp = (await res.json().catch(() => null)) as {
+          error?: unknown;
+          code?: unknown;
+          updatedItems?: unknown;
+        } | null;
+        if (
+          res.status === 409 &&
+          resp?.code === "PRICE_CHANGED" &&
+          Array.isArray(resp.updatedItems)
+        ) {
           syncItemPrices(resp.updatedItems);
           throw new Error("Product prices changed in catalog. Cart updated — please review the new total and confirm payment.");
         }
-        throw new Error(typeof resp.error === "string" ? resp.error : "Failed to complete sale");
+        if (resp?.code === AMOUNT_TOO_LARGE_CODE) {
+          throw new Error(t("amount_too_large", { max: MAX_MONEY_AMOUNT_LABEL }));
+        }
+        throw new Error(typeof resp?.error === "string" ? resp.error : t("sale_failed"));
       }
 
       const resp = await res.json();
@@ -215,7 +243,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       }
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      setError(err instanceof Error ? err.message : t("sale_failed"));
     } finally {
       setLoading(false);
     }

@@ -33,7 +33,9 @@
     "out_of_stock": "Nicht vorrätig",
     "loyalty_points": "Treuepunkte",
     "redeem_points": "Punkte einlösen",
-    "earn_points": "Sie erhalten {points} Punkte"
+    "earn_points": "Sie erhalten {points} Punkte",
+    "amount_too_large": "Der Betrag überschreitet den zulässigen Höchstwert von {max}.",
+    "sale_failed": "Der Verkauf konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut."
   },
   "receipt": {
     "receipt": "Quittung",

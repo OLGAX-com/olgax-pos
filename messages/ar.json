@@ -33,7 +33,9 @@
     "out_of_stock": "نفد المخزون",
     "loyalty_points": "نقاط الولاء",
     "redeem_points": "استبدال النقاط",
-    "earn_points": "ستكسب {points} نقطة"
+    "earn_points": "ستكسب {points} نقطة",
+    "amount_too_large": "المبلغ يتجاوز الحد الأقصى المسموح به وهو {max}.",
+    "sale_failed": "تعذّر إتمام البيع. يرجى المحاولة مرة أخرى."
   },
   "receipt": {
     "receipt": "الإيصال",
