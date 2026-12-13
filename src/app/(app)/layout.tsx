@@ -4,7 +4,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sanitizeHexColor } from "@/lib/security";
-import { getReadableForeground } from "@/lib/color-contrast";
+import { getReadableForeground, WHITE } from "@/lib/color-contrast";
 import { AppShell } from "@/components/layout/app-shell";
 import { SettingsProvider, DEFAULT_BUSINESS_SETTINGS } from "@/contexts/settings-context";
 
@@ -41,17 +41,27 @@ export default async function AppLayout({
   const primary = sanitizeHexColor(settings?.primaryColor, "#0f2044");
   const accent = sanitizeHexColor(settings?.accentColor, "#f5c518");
 
-  // Keep sidebar text/icons readable on light primary colors. Dark primaries
-  // (incl. the default) keep the light foreground from globals.css untouched.
-  const sidebarContrastVars: Record<string, string> =
-    getReadableForeground(primary, SIDEBAR_LIGHT_FOREGROUND, SIDEBAR_DARK_FOREGROUND) ===
+  // Keep sidebar text/icons readable on light or mid-tone primary colors. Dark
+  // primaries (incl. the default) keep the light foreground from globals.css untouched;
+  // mid-tones where neither candidate reaches 4.5:1 get black or white.
+  const sidebarForeground = getReadableForeground(
+    primary,
+    SIDEBAR_LIGHT_FOREGROUND,
     SIDEBAR_DARK_FOREGROUND
-      ? {
-          "--sidebar-foreground": SIDEBAR_DARK_FOREGROUND,
-          "--sidebar-accent": "oklch(0 0 0 / 8%)",
-          "--sidebar-accent-foreground": SIDEBAR_DARK_FOREGROUND,
-        }
-      : {};
+  );
+  const sidebarContrastVars: Record<string, string> =
+    sidebarForeground === SIDEBAR_LIGHT_FOREGROUND
+      ? {}
+      : sidebarForeground === WHITE
+        ? {
+            "--sidebar-foreground": WHITE,
+            "--sidebar-accent-foreground": WHITE,
+          }
+        : {
+            "--sidebar-foreground": sidebarForeground,
+            "--sidebar-accent": "oklch(0 0 0 / 8%)",
+            "--sidebar-accent-foreground": sidebarForeground,
+          };
   const sidebarContrastCSS = Object.entries(sidebarContrastVars)
     .map(([name, value]) => `\n      ${name}: ${value};`)
     .join("");

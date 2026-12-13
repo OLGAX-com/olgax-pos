@@ -53,13 +53,25 @@ export function getContrastRatio(a: string, b: string): number | null {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
+/** WCAG AA minimum contrast for normal-size text. */
+const MIN_TEXT_CONTRAST = 4.5;
+
+export const BLACK = "#000000";
+export const WHITE = "#ffffff";
+
 /**
  * Return whichever of `light` / `dark` has the higher contrast against
- * `background`. Falls back to `light` when any color cannot be parsed.
+ * `background`. If neither reaches 4.5:1, return black or white instead
+ * (whichever contrasts more). Falls back to `light` when any color cannot be parsed.
  */
 export function getReadableForeground(background: string, light: string, dark: string): string {
   const lightRatio = getContrastRatio(background, light);
   const darkRatio = getContrastRatio(background, dark);
   if (lightRatio === null || darkRatio === null) return light;
+  if (Math.max(lightRatio, darkRatio) < MIN_TEXT_CONTRAST) {
+    const blackRatio = getContrastRatio(background, BLACK) as number;
+    const whiteRatio = getContrastRatio(background, WHITE) as number;
+    return blackRatio > whiteRatio ? BLACK : WHITE;
+  }
   return darkRatio > lightRatio ? dark : light;
 }

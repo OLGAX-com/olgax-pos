@@ -66,4 +66,28 @@ describe("getReadableForeground", () => {
   it("keeps the light option when the background cannot be parsed", () => {
     expect(getReadableForeground("bogus", LIGHT, DARK)).toBe(LIGHT);
   });
+
+  it.each(["#777777", "#767676", "#808080", "#ff0000"])(
+    "falls back to black or white when neither option reaches 4.5:1 on %s",
+    (bg) => {
+      expect(getContrastRatio(bg, LIGHT)).toBeLessThan(4.5);
+      expect(getContrastRatio(bg, DARK)).toBeLessThan(4.5);
+      const chosen = getReadableForeground(bg, LIGHT, DARK);
+      expect(["#000000", "#ffffff"]).toContain(chosen);
+      expect(getContrastRatio(bg, chosen)).toBeGreaterThanOrEqual(4.5);
+    }
+  );
+
+  it("picks black on #777777, where it beats white", () => {
+    expect(getReadableForeground("#777777", LIGHT, DARK)).toBe("#000000");
+  });
+
+  it("reaches 4.5:1 across a range of grays", () => {
+    for (let v = 0; v <= 255; v += 5) {
+      const bg = `rgb(${v}, ${v}, ${v})`;
+      expect(getContrastRatio(bg, getReadableForeground(bg, LIGHT, DARK))).toBeGreaterThanOrEqual(
+        4.5
+      );
+    }
+  });
 });
