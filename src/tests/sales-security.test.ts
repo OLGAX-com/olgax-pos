@@ -222,6 +222,76 @@ describe("POST /api/sales server-side enforcement", () => {
     expect(json.sale.items[0].unitCost).toBe(4.25);
   });
 
+  it.each([
+    { price: -1, status: 400 },
+    { price: 0, status: 409 },
+    { price: 5, status: 409 },
+    { price: 19.999, status: 409 },
+    { price: 20.001, status: 409 },
+  ])("rejects a submitted price of $price for a 20.00 product", async ({ price, status }) => {
+    mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+    mockTx.product.findMany.mockResolvedValue([{ id: "prod-1", name: "Coffee", price: "20.00" }]);
+
+    const response = await createSale(
+      new NextRequest("http://localhost/api/sales", {
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ productId: "prod-1", price, quantity: 10 }],
+          paymentMethod: "OTHER",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(status);
+    if (status === 409) {
+      expect(await response.json()).toMatchObject({
+        code: "PRICE_CHANGED",
+        updatedItems: [{ productId: "prod-1", price: 20, submittedPrice: price }],
+      });
+    }
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
+    expect(mockTx.product.update).not.toHaveBeenCalled();
+    expect(mockFire).not.toHaveBeenCalled();
+  });
+
+  it.each(["-1.00", "NaN"])(
+    "blocks invalid catalog price %s even without a submitted price",
+    async (price) => {
+      mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+      mockTx.product.findMany.mockResolvedValue([{ id: "prod-1", name: "Coffee", price }]);
+      const response = await createSale(
+        new NextRequest("http://localhost/api/sales", {
+          method: "POST",
+          body: JSON.stringify({
+            items: [{ productId: "prod-1", quantity: 1 }],
+            paymentMethod: "OTHER",
+          }),
+        })
+      );
+
+      expect(response.status).toBe(400);
+      expect(mockTx.sale.create).not.toHaveBeenCalled();
+      expect(mockTx.product.update).not.toHaveBeenCalled();
+    }
+  );
+
+  it("allows a zero price when the catalog product is free", async () => {
+    mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+    mockTx.product.findMany.mockResolvedValue([{ id: "prod-1", name: "Coffee", price: "0.00" }]);
+    const response = await createSale(
+      new NextRequest("http://localhost/api/sales", {
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ productId: "prod-1", price: 0, quantity: 1 }],
+          paymentMethod: "OTHER",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).sale.total).toBe(0);
+  });
+
   it("rejects underpaid CASH and split-tender sales with 400", async () => {
     mockGetSession.mockResolvedValue({
       user: { id: "cashier-1", role: "CASHIER" },

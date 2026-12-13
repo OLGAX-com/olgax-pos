@@ -82,8 +82,11 @@ export async function POST(req: NextRequest) {
         if (!product) {
           throw new SaleHttpError(`Product not found or inactive: ${item.productId}`, 400);
         }
-        const unitPrice = parseFloat(product.price.toString());
-        if (item.price !== undefined && Math.abs(item.price - unitPrice) > 0.005) {
+        const unitPrice = Number(product.price.toString());
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+          throw new SaleHttpError(`Invalid catalog price for product: ${product.id}`, 400);
+        }
+        if (item.price !== undefined && item.price !== unitPrice) {
           changedItems.push({
             productId: product.id,
             name: product.name,
