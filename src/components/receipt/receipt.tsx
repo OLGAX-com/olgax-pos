@@ -151,7 +151,7 @@ export function Receipt({ data, settings }: ReceiptProps) {
             <span>{data.paymentMethod}</span>
           </div>
         )}
-        {data.amountTendered != null && data.amountTendered > 0 && !data.paymentLines?.length && (
+        {data.amountTendered != null && data.amountTendered > 0 && (
           <div className="flex justify-between">
             <span>Tendered</span>
             <span>{fmt(data.amountTendered, c, d)}</span>

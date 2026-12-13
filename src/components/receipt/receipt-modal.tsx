@@ -1,40 +1,14 @@
 "use client";
 
 import { Printer } from "lucide-react";
-import { Receipt } from "./receipt";
+import { Receipt, type ReceiptData, type ReceiptSettings } from "./receipt";
 import { ReceiptModalShell } from "./receipt-modal-shell";
 import { printReceipt } from "@/lib/thermal-print";
-
-interface ReceiptSettings {
-  name: string;
-  logoUrl: string | null;
-  currency: string;
-  currencyDecimals: number;
-  taxName: string;
-  receiptFooter: string;
-}
-
-interface ReceiptItem {
-  name: string;
-  quantity: number;
-  price: number;
-  total: number;
-}
 
 interface ReceiptModalProps {
   open: boolean;
   onClose: () => void;
-  data: {
-    saleId?: string;
-    items: ReceiptItem[];
-    subtotal: number;
-    discountAmount: number;
-    taxAmount: number;
-    total: number;
-    paymentMethod: string;
-    amountTendered?: number;
-    changeDue?: number;
-  };
+  data: ReceiptData;
   settings: ReceiptSettings;
 }
 

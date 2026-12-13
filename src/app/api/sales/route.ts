@@ -42,18 +42,10 @@ export async function POST(req: NextRequest) {
   } = parsed.data;
 
   // Derive primary paymentMethod from largest split-tender line (if split mode)
-  const effectiveMethod: "CASH" | "CARD" | "OTHER" =
+  const effectiveMethod =
     paymentLines && paymentLines.length > 0
-      ? (paymentLines.reduce((a, b) => (a.amount >= b.amount ? a : b)).method as
-          | "CASH"
-          | "CARD"
-          | "OTHER")
+      ? paymentLines.reduce((a, b) => (a.amount >= b.amount ? a : b)).method
       : paymentMethod;
-
-  const paidTotal =
-    paymentLines && paymentLines.length > 0
-      ? paymentLines.reduce((s, p) => s + p.amount, 0)
-      : (amountTendered ?? 0);
 
   let txResult: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -178,16 +170,16 @@ export async function POST(req: NextRequest) {
             )
           : 0;
 
-      validatePaymentCoverage({
+      const splitPayment = validatePaymentCoverage({
         paymentMethod: effectiveMethod,
         amountTendered,
         paymentLines,
         total,
       });
 
-      const changeDue =
-        effectiveMethod === "CASH" || paymentLines?.some((p) => p.method === "CASH")
-          ? roundCurrency(Math.max(0, paidTotal - total))
+      const cashChangeDue =
+        !splitPayment && effectiveMethod === "CASH"
+          ? roundCurrency(Math.max(0, (amountTendered ?? 0) - total))
           : undefined;
 
       const created = await tx.sale.create({
@@ -201,9 +193,9 @@ export async function POST(req: NextRequest) {
           tipAmount: tipAmount ?? 0,
           total,
           paymentMethod: effectiveMethod,
-          paymentLines: paymentLines && paymentLines.length > 0 ? paymentLines : undefined,
-          amountTendered: amountTendered ?? (paidTotal > 0 ? paidTotal : undefined),
-          changeDue,
+          paymentLines: splitPayment ? paymentLines : undefined,
+          amountTendered: splitPayment?.paidTotal ?? amountTendered,
+          changeDue: splitPayment?.changeDue ?? cashChangeDue,
           notes: note,
           items: {
             create: pricedItems.map((i) => {

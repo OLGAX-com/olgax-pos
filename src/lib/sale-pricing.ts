@@ -38,7 +38,7 @@ export const saleSchema = z
       .array(
         z.object({
           method: z.enum(["CASH", "CARD", "OTHER"]),
-          amount: z.number().min(0),
+          amount: z.number().min(0).transform(roundCurrency),
         })
       )
       .optional(),
@@ -134,23 +134,49 @@ export function computeSaleTotals(input: SaleTotalsInput): SaleTotalsResult {
   };
 }
 
+type PaymentLine = NonNullable<SalePayload["paymentLines"]>[number];
+
+export function summarizeSplitPayment(paymentLines: PaymentLine[], total: number) {
+  let paid = 0;
+  let nonCashPaid = 0;
+  for (const line of paymentLines) {
+    const amount = roundCurrency(line.amount);
+    paid += amount;
+    if (line.method !== "CASH") nonCashPaid += amount;
+  }
+
+  const roundedTotal = roundCurrency(total);
+  const paidTotal = roundCurrency(paid);
+  const balance = roundCurrency(roundedTotal - paidTotal);
+  const nonCashOverpayment = Math.max(0, roundCurrency(nonCashPaid - roundedTotal));
+  return {
+    paidTotal,
+    remaining: Math.max(0, balance),
+    nonCashOverpayment,
+    changeDue: nonCashOverpayment > 0 ? 0 : Math.max(0, -balance),
+  };
+}
+
 export interface PaymentCoverageInput {
-  paymentMethod: "CASH" | "CARD" | "OTHER";
+  paymentMethod: SalePayload["paymentMethod"];
   amountTendered?: number;
-  paymentLines?: Array<{ method: "CASH" | "CARD" | "OTHER"; amount: number }>;
+  paymentLines?: PaymentLine[];
   total: number;
 }
 
 /**
- * Ensure cash or split-tender payments cover the authoritative sale total.
+ * Validate coverage against the authoritative total and allow change from cash only.
  */
-export function validatePaymentCoverage(input: PaymentCoverageInput): void {
+export function validatePaymentCoverage(input: PaymentCoverageInput) {
   if (input.paymentLines && input.paymentLines.length > 0) {
-    const paidTotal = roundCurrency(input.paymentLines.reduce((sum, line) => sum + line.amount, 0));
-    if (paidTotal + 0.005 < input.total) {
+    const split = summarizeSplitPayment(input.paymentLines, input.total);
+    if (split.remaining > 0) {
       throw new SaleHttpError("Insufficient payment amount for split tender", 400);
     }
-    return;
+    if (split.nonCashOverpayment > 0) {
+      throw new SaleHttpError("Non-cash payments cannot exceed the sale total", 400);
+    }
+    return split;
   }
 
   if (input.paymentMethod === "CASH") {

@@ -67,6 +67,7 @@ interface ThermalReceiptData {
   taxAmount: number;
   total: number;
   paymentMethod: string;
+  paymentLines?: { method: string; amount: number }[];
   amountTendered?: number;
   changeDue?: number;
 }
@@ -117,7 +118,13 @@ function buildReceiptBytes(
   chunks.push(divider());
 
   // Payment
-  chunks.push(twoColumns("Payment", data.paymentMethod));
+  if (data.paymentLines?.length) {
+    for (const line of data.paymentLines) {
+      chunks.push(twoColumns(line.method, fmt(line.amount)));
+    }
+  } else {
+    chunks.push(twoColumns("Payment", data.paymentMethod));
+  }
   if (data.amountTendered && data.amountTendered > 0) {
     chunks.push(twoColumns("Tendered", fmt(data.amountTendered)));
   }
