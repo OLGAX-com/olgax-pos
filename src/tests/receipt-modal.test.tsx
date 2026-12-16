@@ -99,6 +99,29 @@ describe("ReceiptModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("prints split payment lines, combined tender, and cash change", () => {
+    render(
+      <ReceiptModal
+        open
+        onClose={vi.fn()}
+        data={{
+          ...sampleSaleData,
+          paymentLines: [
+            { method: "CASH", amount: 500 },
+            { method: "CARD", amount: 500 },
+          ],
+        }}
+        settings={sampleSettings}
+      />
+    );
+
+    expect(screen.getByText("CASH").parentElement).toHaveTextContent("500.00");
+    expect(screen.getByText("CARD").parentElement).toHaveTextContent("500.00");
+    expect(screen.getByText("Tendered").parentElement).toHaveTextContent("1000.00");
+    expect(screen.getByText("Change").parentElement).toHaveTextContent("230.00");
+    expect(screen.getByText("TOTAL").parentElement).toHaveTextContent("770.00");
+  });
 });
 
 describe("RefundReceiptModal", () => {
