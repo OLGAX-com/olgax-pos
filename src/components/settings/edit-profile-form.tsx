@@ -111,11 +111,9 @@ export function EditProfileForm({
             <input
               type="email"
               value={formData.email}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, email: e.target.value }))
-              }
+              readOnly
               placeholder="your@email.com"
-              className="w-full px-3 py-2 rounded-lg border bg-background text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="bg-muted text-muted-foreground placeholder-muted-foreground w-full cursor-not-allowed rounded-lg border px-3 py-2 focus:outline-none"
             />
             {errors.email && (
               <p className="text-xs text-destructive mt-1">{errors.email}</p>

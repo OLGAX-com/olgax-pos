@@ -189,12 +189,17 @@ export async function updateProfileAction(data: z.infer<typeof updateProfileSche
 
   const { name, email } = parsed.data;
 
+  // Better Auth's updateUser rejects any `email` field ("Email can not be updated"),
+  // so only the name is sent. A changed email is reported instead of silently ignored.
+  if (email && email.toLowerCase() !== session.user.email.toLowerCase()) {
+    return { error: "Email cannot be changed from your profile. Ask an admin to update it." };
+  }
+
   try {
     // Update user profile using Better Auth server-side API so that session/cookie cache is updated
     await auth.api.updateUser({
       body: {
         ...(name && { name }),
-        ...(email && { email }),
       },
       headers: await headers(),
     });
