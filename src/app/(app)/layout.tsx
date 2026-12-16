@@ -4,10 +4,16 @@ import { unstable_noStore as noStore } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sanitizeHexColor } from "@/lib/security";
+import { getReadableForeground, WHITE } from "@/lib/color-contrast";
 import { AppShell } from "@/components/layout/app-shell";
 import { SettingsProvider, DEFAULT_BUSINESS_SETTINGS } from "@/contexts/settings-context";
 
 export const dynamic = "force-dynamic";
+
+// sRGB equivalent of the default --sidebar-foreground (oklch(0.92 0.01 253)).
+const SIDEBAR_LIGHT_FOREGROUND = "#e0e5eb";
+// Default brand navy, used for text/icons on light sidebar colors.
+const SIDEBAR_DARK_FOREGROUND = "#0f2044";
 
 export default async function AppLayout({
   children,
@@ -35,6 +41,31 @@ export default async function AppLayout({
   const primary = sanitizeHexColor(settings?.primaryColor, "#0f2044");
   const accent = sanitizeHexColor(settings?.accentColor, "#f5c518");
 
+  // Keep sidebar text/icons readable on light or mid-tone primary colors. Dark
+  // primaries (incl. the default) keep the light foreground from globals.css untouched;
+  // mid-tones where neither candidate reaches 4.5:1 get black or white.
+  const sidebarForeground = getReadableForeground(
+    primary,
+    SIDEBAR_LIGHT_FOREGROUND,
+    SIDEBAR_DARK_FOREGROUND
+  );
+  const sidebarContrastVars: Record<string, string> =
+    sidebarForeground === SIDEBAR_LIGHT_FOREGROUND
+      ? {}
+      : sidebarForeground === WHITE
+        ? {
+            "--sidebar-foreground": WHITE,
+            "--sidebar-accent-foreground": WHITE,
+          }
+        : {
+            "--sidebar-foreground": sidebarForeground,
+            "--sidebar-accent": "oklch(0 0 0 / 8%)",
+            "--sidebar-accent-foreground": sidebarForeground,
+          };
+  const sidebarContrastCSS = Object.entries(sidebarContrastVars)
+    .map(([name, value]) => `\n      ${name}: ${value};`)
+    .join("");
+
   // brandingCSS injected as a <style> tag (server-rendered, no flash).
   const brandingCSS = `
     :root:not(.dark) {
@@ -46,7 +77,7 @@ export default async function AppLayout({
       --sidebar-primary: ${accent};
       --sidebar-primary-foreground: oklch(0.13 0.05 253);
       --accent: ${accent};
-      --ring: ${accent};
+      --ring: ${accent};${sidebarContrastCSS}
     }
   `;
 
@@ -55,6 +86,7 @@ export default async function AppLayout({
   const cssVars: React.CSSProperties = {
     "--sidebar": primary,
     "--sidebar-primary": accent,
+    ...sidebarContrastVars,
   } as React.CSSProperties;
 
   const businessSettings = {
