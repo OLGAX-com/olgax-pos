@@ -65,7 +65,8 @@
     "low_stock_badge": "مخزون منخفض",
     "out_of_stock_badge": "نفد المخزون",
     "no_products": "لا توجد منتجات",
-    "add_first": "أضف منتجك الأول للبدء"
+    "add_first": "أضف منتجك الأول للبدء",
+    "image_upload_failed": "فشل رفع الصورة. يرجى إعادة المحاولة."
   },
   "sales": {
     "title": "سجل المبيعات",

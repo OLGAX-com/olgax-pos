@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useTranslations } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { productFormSchema, type ProductFormValues } from "@/lib/validations/product";
 import { createProduct, updateProduct } from "@/app/actions/product-actions";
@@ -28,6 +29,7 @@ interface ProductFormProps {
 }
 
 export function ProductForm({ product }: ProductFormProps) {
+  const t = useTranslations("products");
   const isEdit = !!product;
   const [uploadLoading, setUploadLoading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(product?.imageUrl ?? null);
@@ -101,11 +103,15 @@ export function ProductForm({ product }: ProductFormProps) {
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/upload", { method: "POST", body: fd });
-      if (res.ok) {
-        const { url } = await res.json();
-        setValue("imageUrl", url);
-        setPreviewUrl(url);
+      if (!res.ok) {
+        toast.error(t("image_upload_failed"));
+        return;
       }
+      const { url } = await res.json();
+      setValue("imageUrl", url);
+      setPreviewUrl(url);
+    } catch {
+      toast.error(t("image_upload_failed"));
     } finally {
       setUploadLoading(false);
     }
