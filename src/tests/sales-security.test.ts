@@ -476,6 +476,40 @@ describe("POST /api/sales server-side enforcement", () => {
     expect(res.status).toBe(400);
   });
 
+  it("records a full 20-point redemption separately from points earned on the sale", async () => {
+    mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+    mockTx.businessSettings.findUnique.mockResolvedValue({
+      taxRate: "0",
+      loyaltyEnabled: true,
+      loyaltyEarnRate: "1",
+      loyaltyRedeemValue: "100",
+    });
+    mockTx.customer.findUnique.mockResolvedValue({ id: "cust-1", loyaltyPoints: 20 });
+    const res = await createSale(
+      new NextRequest("http://localhost/api/sales", {
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ productId: "prod-1", quantity: 1 }],
+          customerId: "cust-1",
+          loyaltyPointsUsed: 20,
+          paymentMethod: "CARD",
+        }),
+      })
+    );
+    expect(res.status).toBe(201);
+    expect((await res.json()).sale.total).toBe(12.3);
+    expect(mockTx.customer.updateMany).toHaveBeenCalledWith({
+      where: { id: "cust-1", loyaltyPoints: { gte: 20 } },
+      data: { loyaltyPoints: { decrement: 20 } },
+    });
+    expect(
+      mockTx.loyaltyLog.create.mock.calls.map(([{ data }]) => [data.type, data.delta])
+    ).toEqual([
+      ["REDEEM", -20],
+      ["EARN", 12],
+    ]);
+  });
+
   it("only deducts loyalty points for the discount actually applied", async () => {
     mockGetSession.mockResolvedValue({
       user: { id: "cashier-1", role: "CASHIER" },

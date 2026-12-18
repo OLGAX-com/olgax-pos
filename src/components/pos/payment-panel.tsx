@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useCartStore, PaymentMethod } from "@/store/cart";
 import { useFormatCurrency } from "@/contexts/settings-context";
-import { computeSaleTotals, roundCurrency, summarizeSplitPayment } from "@/lib/sale-pricing";
+import { roundCurrency, summarizeSplitPayment } from "@/lib/sale-pricing";
 import { useRouter } from "next/navigation";
 import { PauseCircle, ClipboardList, SplitSquareHorizontal, X, Percent, RotateCcw, Star } from "lucide-react";
 
@@ -68,6 +68,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     tipPercent,
     setTipPercent,
     isSplitMode,
+    totals,
     discountAmount,
     discountType,
     taxRate: taxRateOverride,
@@ -85,44 +86,43 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   const [splitInput, setSplitInput] = useState<Partial<Record<PaymentMethod, string>>>({});
 
   // Loyalty state
-  const [loyaltyInfo, setLoyaltyInfo] = useState<{
+  const [customerLoyalty, setCustomerLoyalty] = useState<{
     points: number;
     enabled: boolean;
     earnRate: number;
     redeemValue: number;
-    maxRedeemDiscount: number;
+    customerId: string;
   } | null>(null);
 
+  const loyaltyInfo = customerLoyalty?.customerId === customerId ? customerLoyalty : null;
+
   useEffect(() => {
-    if (!customerId) { setLoyaltyInfo(null); setLoyaltyPointsUsed(0); return; }
-    fetch(`/api/loyalty?customerId=${customerId}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.enabled) setLoyaltyInfo(d);
-        else { setLoyaltyInfo(null); setLoyaltyPointsUsed(0); }
+    setLoyaltyPointsUsed(0);
+    if (!customerId) return;
+    const controller = new AbortController();
+    fetch(`/api/loyalty?customerId=${encodeURIComponent(customerId)}`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setCustomerLoyalty(data.enabled && data.redeemValue > 0 ? { ...data, customerId } : null);
+        }
       })
-      .catch(() => { setLoyaltyInfo(null); });
+      .catch(() => {
+        if (!controller.signal.aborted) setCustomerLoyalty(null);
+      });
+    return () => controller.abort();
   }, [customerId, setLoyaltyPointsUsed]);
 
-  const loyaltyDiscount = loyaltyInfo && loyaltyInfo.redeemValue > 0 && loyaltyPointsUsed > 0
-    ? Math.min(loyaltyPointsUsed / loyaltyInfo.redeemValue, loyaltyInfo.maxRedeemDiscount)
-    : 0;
-
   const effectiveTaxRate = taxRateOverride ?? taxRate;
-  const {
-    total: tot,
-    subtotal,
-    discountValue,
-    totalDiscount,
-    taxAmount,
-  } = computeSaleTotals({
-    items: items.map((item) => ({ ...item, total: roundCurrency(item.price * item.quantity) })),
-    taxRate: effectiveTaxRate,
-    discountAmount,
-    discountType,
-    tipAmount,
-    loyaltyDiscount,
-  });
+  const { total: tot, subtotal, discountValue, totalDiscount, taxAmount } = totals(taxRate);
+  const loyaltyDiscount = roundCurrency(totalDiscount - discountValue);
+  const maxPoints = loyaltyInfo
+    ? Math.min(
+        loyaltyInfo.points,
+        Math.ceil(roundCurrency(subtotal - discountValue) * loyaltyInfo.redeemValue)
+      )
+    : 0;
+  const appliedPoints = Math.min(loyaltyPointsUsed, maxPoints);
   const change = Math.max(0, roundCurrency(amountTendered - tot));
   const isEmpty = items.length === 0;
   const splitMode = isSplitMode();
@@ -186,7 +186,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
         tipAmount,
         note: note || undefined,
         customerId: customerId || undefined,
-        loyaltyPointsUsed: loyaltyPointsUsed || 0,
+        loyaltyPointsUsed: appliedPoints,
       };
 
       if (splitMode && paymentLines.length > 0) {
@@ -388,14 +388,19 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
             <input
               type="number"
               min={0}
-              max={loyaltyInfo.points}
-              step={loyaltyInfo.redeemValue}
-              value={loyaltyPointsUsed || ""}
-              onChange={(e) => setLoyaltyPointsUsed(parseInt(e.target.value) || 0)}
+              max={maxPoints}
+              step={1}
+              value={appliedPoints || ""}
+              onChange={(e) =>
+                setLoyaltyPointsUsed(
+                  Math.min(maxPoints, e.target.valueAsNumber || 0),
+                  loyaltyInfo.redeemValue
+                )
+              }
               placeholder="Points to redeem"
               className="flex-1 rounded-md border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
             />
-            {loyaltyPointsUsed > 0 && (
+            {loyaltyDiscount > 0 && (
               <span className="text-xs text-green-600 font-medium">
                 -{formatCurrency(loyaltyDiscount)}
               </span>
