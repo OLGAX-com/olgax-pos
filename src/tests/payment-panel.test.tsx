@@ -50,3 +50,35 @@ describe("POS split payments", () => {
     expect(charge).toBeEnabled();
   });
 });
+
+describe("POS loyalty redemption", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    useCartStore.getState().clearCart();
+  });
+
+  it("caps points at the balance and updates both cart and checkout with recalculated tax", async () => {
+    const cart = useCartStore.getState();
+    cart.clearCart();
+    cart.addItem({ productId: "espresso", name: "Espresso", price: 3.5, stock: 5 });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        json: async () => ({ enabled: true, points: 3, redeemValue: 100, earnRate: 1 }),
+      })
+    );
+    const { rerender } = render(<PaymentPanel taxRate={0.1} onClear={vi.fn()} customerId="c1" />);
+    const input = await screen.findByPlaceholderText("Points to redeem");
+    fireEvent.change(input, { target: { value: "999" } });
+    expect(input).toHaveValue(3);
+    expect(screen.getByText("-$0.03", { selector: "span.text-green-600" })).toBeVisible();
+    expect(cart.discountValue()).toBe(0.03);
+    expect(cart.taxAmount(0.1)).toBe(0.35);
+    expect(cart.total(0.1)).toBe(3.82);
+    expect(screen.getByRole("button", { name: "Charge $3.82" })).toBeEnabled();
+    rerender(<PaymentPanel taxRate={0.1} onClear={vi.fn()} />);
+    expect(cart.total(0.1)).toBe(3.85);
+    expect(screen.queryByPlaceholderText("Points to redeem")).toBeNull();
+  });
+});
