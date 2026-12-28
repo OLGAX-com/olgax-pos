@@ -292,6 +292,43 @@ describe("POST /api/sales server-side enforcement", () => {
     expect((await response.json()).sale.total).toBe(0);
   });
 
+  it.each([12.51, 2525252, -1, 0.001])(
+    "rejects invalid tip %s before any sale writes",
+    async (tipAmount) => {
+      mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+      const res = await createSale(
+        new NextRequest("http://localhost/api/sales", {
+          method: "POST",
+          body: JSON.stringify({
+            items: [{ productId: "prod-1", quantity: 1 }],
+            paymentMethod: "CARD",
+            tipAmount,
+          }),
+        })
+      );
+      expect(res.status).toBe(400);
+      expect(mockTx.sale.create).not.toHaveBeenCalled();
+      expect(mockTx.product.update).not.toHaveBeenCalled();
+      expect(mockFire).not.toHaveBeenCalled();
+    }
+  );
+
+  it("accepts a tip exactly equal to the catalog subtotal before tax", async () => {
+    mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+    const res = await createSale(
+      new NextRequest("http://localhost/api/sales", {
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ productId: "prod-1", quantity: 2 }],
+          paymentMethod: "CARD",
+          tipAmount: 25,
+        }),
+      })
+    );
+    expect(res.status).toBe(201);
+    expect((await res.json()).sale).toMatchObject({ tipAmount: 25, total: 52.5 });
+  });
+
   it("rejects underpaid CASH and split-tender sales with 400", async () => {
     mockGetSession.mockResolvedValue({
       user: { id: "cashier-1", role: "CASHIER" },
@@ -474,6 +511,40 @@ describe("POST /api/sales server-side enforcement", () => {
 
     const res = await createSale(req);
     expect(res.status).toBe(400);
+  });
+
+  it("records a full 20-point redemption separately from points earned on the sale", async () => {
+    mockGetSession.mockResolvedValue({ user: { id: "cashier-1", role: "CASHIER" } });
+    mockTx.businessSettings.findUnique.mockResolvedValue({
+      taxRate: "0",
+      loyaltyEnabled: true,
+      loyaltyEarnRate: "1",
+      loyaltyRedeemValue: "100",
+    });
+    mockTx.customer.findUnique.mockResolvedValue({ id: "cust-1", loyaltyPoints: 20 });
+    const res = await createSale(
+      new NextRequest("http://localhost/api/sales", {
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ productId: "prod-1", quantity: 1 }],
+          customerId: "cust-1",
+          loyaltyPointsUsed: 20,
+          paymentMethod: "CARD",
+        }),
+      })
+    );
+    expect(res.status).toBe(201);
+    expect((await res.json()).sale.total).toBe(12.3);
+    expect(mockTx.customer.updateMany).toHaveBeenCalledWith({
+      where: { id: "cust-1", loyaltyPoints: { gte: 20 } },
+      data: { loyaltyPoints: { decrement: 20 } },
+    });
+    expect(
+      mockTx.loyaltyLog.create.mock.calls.map(([{ data }]) => [data.type, data.delta])
+    ).toEqual([
+      ["REDEEM", -20],
+      ["EARN", 12],
+    ]);
   });
 
   it("only deducts loyalty points for the discount actually applied", async () => {

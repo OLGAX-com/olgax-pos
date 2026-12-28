@@ -100,6 +100,8 @@ export interface SaleTotalsInput {
 }
 
 export interface SaleTotalsResult {
+  tipLimit: number;
+  tipValid: boolean;
   subtotal: number;
   discountValue: number;
   totalDiscount: number;
@@ -123,9 +125,19 @@ export function computeSaleTotals(input: SaleTotalsInput): SaleTotalsResult {
   );
   const taxableBase = Math.max(0, roundCurrency(subtotal - totalDiscount));
   const taxAmount = roundCurrency(taxableBase * input.taxRate);
-  const total = roundCurrency(taxableBase + taxAmount + Math.max(0, input.tipAmount));
+  // Tips may match the merchandise subtotal, subject to the sale's DECIMAL(10,2) limit.
+  const beforeTip = roundCurrency(taxableBase + taxAmount);
+  const tipLimit = Math.min(subtotal, roundCurrency(99_999_999.99 - beforeTip));
+  const tipValid =
+    Number.isFinite(input.tipAmount) &&
+    input.tipAmount >= 0 &&
+    input.tipAmount <= tipLimit &&
+    roundCurrency(input.tipAmount) === input.tipAmount;
+  const total = roundCurrency(beforeTip + (tipValid ? input.tipAmount : 0));
 
   return {
+    tipLimit,
+    tipValid,
     subtotal,
     discountValue,
     totalDiscount,

@@ -1,3 +1,4 @@
+import { computeSaleTotals, roundCurrency, type SaleTotalsResult } from "@/lib/sale-pricing";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -31,12 +32,14 @@ export interface CartState {
   paymentLines: PaymentLine[];
   /** Tip amount in currency units */
   tipAmount: number;
+  customTip: string;
   /** Selected tip percentage (null when no preset is selected, e.g. a custom amount) */
   tipPercent: number | null;
   /** Custom tax rate override (null means use default) */
   taxRate: number | null;
   /** Loyalty points to redeem on this sale */
   loyaltyPointsUsed: number;
+  loyaltyRedeemValue: number;
   note: string;
 
   // Actions
@@ -48,10 +51,10 @@ export interface CartState {
   setDiscount: (amount: number, type: "fixed" | "percent") => void;
   setPaymentMethod: (method: PaymentMethod) => void;
   setAmountTendered: (amount: number) => void;
-  setTipAmount: (amount: number) => void;
+  setTipAmount: (amount: number, customTip?: string) => void;
   setTipPercent: (percent: number | null) => void;
   setTaxRate: (rate: number | null) => void;
-  setLoyaltyPointsUsed: (points: number) => void;
+  setLoyaltyPointsUsed: (points: number, redeemValue?: number) => void;
   /** Add / replace a payment line for the given method */
   setPaymentLine: (line: PaymentLine) => void;
   removePaymentLine: (method: PaymentMethod) => void;
@@ -60,6 +63,7 @@ export interface CartState {
   clearCart: () => void;
 
   // Derived
+  totals: (defaultTaxRate: number) => SaleTotalsResult;
   subtotal: () => number;
   discountValue: () => number;
   taxAmount: (taxRate: number) => number;
@@ -79,9 +83,11 @@ export const useCartStore = create<CartState>()(
       amountTendered: 0,
       paymentLines: [],
       tipAmount: 0,
+      customTip: "",
       tipPercent: null,
       taxRate: null,
       loyaltyPointsUsed: 0,
+      loyaltyRedeemValue: 0,
       note: "",
 
       addItem: (item) =>
@@ -132,10 +138,14 @@ export const useCartStore = create<CartState>()(
 
       setPaymentMethod: (method) => set({ paymentMethod: method }),
       setAmountTendered: (amount) => set({ amountTendered: amount }),
-      setTipAmount: (amount) => set({ tipAmount: Math.max(0, amount) }),
+      setTipAmount: (amount, customTip = "") => set({ tipAmount: amount, customTip }),
       setTipPercent: (percent) => set({ tipPercent: percent }),
       setTaxRate: (rate) => set({ taxRate: rate }),
-      setLoyaltyPointsUsed: (points) => set({ loyaltyPointsUsed: Math.max(0, points) }),
+      setLoyaltyPointsUsed: (points, redeemValue = 0) =>
+        set({
+          loyaltyPointsUsed: Math.max(0, Math.trunc(points)),
+          loyaltyRedeemValue: redeemValue,
+        }),
 
       setPaymentLine: (line) =>
         set((state) => {
@@ -160,37 +170,34 @@ export const useCartStore = create<CartState>()(
           amountTendered: 0,
           paymentLines: [],
           tipAmount: 0,
+          customTip: "",
           tipPercent: null,
           taxRate: null,
           loyaltyPointsUsed: 0,
+          loyaltyRedeemValue: 0,
           note: "",
         }),
 
-      subtotal: () => get().items.reduce((sum, i) => sum + i.price * i.quantity, 0),
-
-      discountValue: () => {
-        const { discountAmount, discountType } = get();
-        const sub = get().subtotal();
-        if (discountType === "percent") return (sub * discountAmount) / 100;
-        return Math.min(discountAmount, sub);
+      totals: (defaultTaxRate) => {
+        const state = get();
+        return computeSaleTotals({
+          items: state.items.map((item) => ({
+            ...item,
+            total: roundCurrency(item.price * item.quantity),
+          })),
+          taxRate: state.taxRate ?? defaultTaxRate,
+          discountAmount: state.discountAmount,
+          discountType: state.discountType,
+          tipAmount: state.tipAmount,
+          loyaltyDiscount:
+            state.loyaltyRedeemValue > 0 ? state.loyaltyPointsUsed / state.loyaltyRedeemValue : 0,
+        });
       },
 
-      taxAmount: (defaultTaxRate) => {
-        const { taxRate: overrideRate, subtotal, discountValue } = get();
-        const base = subtotal() - discountValue();
-        const rate = overrideRate === null ? defaultTaxRate : overrideRate;
-        // taxRate is usually stored as decimal (0.1) in props, ensure we check the input format
-        // assuming props/override are both multipliers (e.g. 0.1 for 10%)
-        return base * rate;
-      },
-
-      total: (defaultTaxRate) => {
-        const { taxRate: overrideRate, subtotal, discountValue, tipAmount } = get();
-        const base = subtotal() - discountValue();
-        const rate = overrideRate === null ? defaultTaxRate : overrideRate;
-        const tax = base * rate;
-        return base + tax + tipAmount;
-      },
+      subtotal: () => get().totals(0).subtotal,
+      discountValue: () => get().totals(0).totalDiscount,
+      taxAmount: (defaultTaxRate) => get().totals(defaultTaxRate).taxAmount,
+      total: (defaultTaxRate) => get().totals(defaultTaxRate).total,
 
       paymentLinesTotal: () => get().paymentLines.reduce((sum, p) => sum + p.amount, 0),
 

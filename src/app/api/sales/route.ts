@@ -154,6 +154,8 @@ export async function POST(req: NextRequest) {
         discountValue,
         totalDiscount,
         taxAmount: taxAmt,
+        tipValid,
+        tipLimit,
         total,
       } = computeSaleTotals({
         items: pricedItems,
@@ -163,6 +165,13 @@ export async function POST(req: NextRequest) {
         tipAmount: tipAmount ?? 0,
         loyaltyDiscount,
       });
+
+      if (!tipValid) {
+        throw new SaleHttpError(
+          `Enter a tip between 0 and ${tipLimit.toFixed(2)} with at most two decimal places.`,
+          400
+        );
+      }
 
       const appliedLoyaltyDiscount = Math.max(0, roundCurrency(totalDiscount - discountValue));
       const appliedLoyaltyPoints =

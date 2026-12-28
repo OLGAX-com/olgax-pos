@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useCartStore, PaymentMethod } from "@/store/cart";
 import { useFormatCurrency } from "@/contexts/settings-context";
-import { computeSaleTotals, roundCurrency, summarizeSplitPayment } from "@/lib/sale-pricing";
+import { roundCurrency, summarizeSplitPayment } from "@/lib/sale-pricing";
 import { useRouter } from "next/navigation";
 import { PauseCircle, ClipboardList, SplitSquareHorizontal, X, Percent, RotateCcw, Star } from "lucide-react";
 
@@ -40,6 +40,10 @@ interface PaymentPanelProps {
   customerId?: string | null;
 }
 
+function isTipInputValid(value: string) {
+  return value === "" || (/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/.test(value) && Number.isFinite(Number(value)));
+}
+
 const TIP_PRESETS = [
   { label: "10%", value: 10 },
   { label: "15%", value: 15 },
@@ -64,10 +68,12 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     clearPaymentLines,
     clearCart,
     tipAmount,
+    customTip,
     setTipAmount,
     tipPercent,
     setTipPercent,
     isSplitMode,
+    totals,
     discountAmount,
     discountType,
     taxRate: taxRateOverride,
@@ -80,49 +86,49 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   const [loading, setLoading] = useState(false);
   const [holdLoading, setHoldLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [customTip, setCustomTip] = useState("");
   const [showTaxEdit, setShowTaxEdit] = useState(false);
   const [splitInput, setSplitInput] = useState<Partial<Record<PaymentMethod, string>>>({});
 
   // Loyalty state
-  const [loyaltyInfo, setLoyaltyInfo] = useState<{
+  const [customerLoyalty, setCustomerLoyalty] = useState<{
     points: number;
     enabled: boolean;
     earnRate: number;
     redeemValue: number;
-    maxRedeemDiscount: number;
+    customerId: string;
   } | null>(null);
 
+  const loyaltyInfo = customerLoyalty?.customerId === customerId ? customerLoyalty : null;
+
   useEffect(() => {
-    if (!customerId) { setLoyaltyInfo(null); setLoyaltyPointsUsed(0); return; }
-    fetch(`/api/loyalty?customerId=${customerId}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.enabled) setLoyaltyInfo(d);
-        else { setLoyaltyInfo(null); setLoyaltyPointsUsed(0); }
+    setLoyaltyPointsUsed(0);
+    if (!customerId) return;
+    const controller = new AbortController();
+    fetch(`/api/loyalty?customerId=${encodeURIComponent(customerId)}`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setCustomerLoyalty(data.enabled && data.redeemValue > 0 ? { ...data, customerId } : null);
+        }
       })
-      .catch(() => { setLoyaltyInfo(null); });
+      .catch(() => {
+        if (!controller.signal.aborted) setCustomerLoyalty(null);
+      });
+    return () => controller.abort();
   }, [customerId, setLoyaltyPointsUsed]);
 
-  const loyaltyDiscount = loyaltyInfo && loyaltyInfo.redeemValue > 0 && loyaltyPointsUsed > 0
-    ? Math.min(loyaltyPointsUsed / loyaltyInfo.redeemValue, loyaltyInfo.maxRedeemDiscount)
-    : 0;
-
   const effectiveTaxRate = taxRateOverride ?? taxRate;
-  const {
-    total: tot,
-    subtotal,
-    discountValue,
-    totalDiscount,
-    taxAmount,
-  } = computeSaleTotals({
-    items: items.map((item) => ({ ...item, total: roundCurrency(item.price * item.quantity) })),
-    taxRate: effectiveTaxRate,
-    discountAmount,
-    discountType,
-    tipAmount,
-    loyaltyDiscount,
-  });
+  const { total: tot, subtotal, discountValue, totalDiscount, taxAmount, tipLimit, tipValid } =
+    totals(taxRate);
+  const invalidTip = !tipValid || !isTipInputValid(customTip);
+  const loyaltyDiscount = roundCurrency(totalDiscount - discountValue);
+  const maxPoints = loyaltyInfo
+    ? Math.min(
+        loyaltyInfo.points,
+        Math.ceil(roundCurrency(subtotal - discountValue) * loyaltyInfo.redeemValue)
+      )
+    : 0;
+  const appliedPoints = Math.min(loyaltyPointsUsed, maxPoints);
   const change = Math.max(0, roundCurrency(amountTendered - tot));
   const isEmpty = items.length === 0;
   const splitMode = isSplitMode();
@@ -135,7 +141,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   // Keep a preset tip in step with the cart: recompute the amount from the
   // selected percentage whenever the subtotal changes.
   useEffect(() => {
-    if (tipPercent !== null) setTipAmount((sub * tipPercent) / 100);
+    if (tipPercent !== null) setTipAmount(roundCurrency((sub * tipPercent) / 100));
   }, [sub, tipPercent, setTipAmount]);
 
   function handleTipPreset(pct: number) {
@@ -144,17 +150,13 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       setTipAmount(0);
     } else {
       setTipPercent(pct);
-      setTipAmount((sub * pct) / 100);
+      setTipAmount(roundCurrency((sub * pct) / 100));
     }
-    setCustomTip("");
   }
 
   function handleCustomTip(val: string) {
-    setCustomTip(val);
     setTipPercent(null);
-    const n = parseFloat(val);
-    if (!isNaN(n) && n >= 0) setTipAmount(n);
-    else if (val === "") setTipAmount(0);
+    setTipAmount(isTipInputValid(val) ? Number(val) : 0, val);
   }
 
   function handleSplitInput(method: PaymentMethod, val: string) {
@@ -165,7 +167,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   }
 
   async function handleCompleteSale() {
-    if (isEmpty || splitBlocked) return;
+    if (isEmpty || splitBlocked || invalidTip) return;
     setError(null);
     setLoading(true);
 
@@ -186,7 +188,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
         tipAmount,
         note: note || undefined,
         customerId: customerId || undefined,
-        loyaltyPointsUsed: loyaltyPointsUsed || 0,
+        loyaltyPointsUsed: appliedPoints,
       };
 
       if (splitMode && paymentLines.length > 0) {
@@ -276,9 +278,9 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Tip</span>
-            {tipAmount > 0 && (
+            {(tipAmount > 0 || invalidTip) && (
               <button
-                onClick={() => { setTipPercent(null); setTipAmount(0); setCustomTip(""); }}
+                onClick={() => { setTipPercent(null); setTipAmount(0); }}
                 className="text-xs text-muted-foreground hover:text-destructive"
               >
                 Remove
@@ -300,15 +302,22 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
               </button>
             ))}
             <input
-              type="number"
-              min={0}
-              step={0.01}
-              value={customTip}
+              type="text"
+              inputMode="decimal"
+              aria-label="Custom tip amount"
+              aria-invalid={invalidTip}
+              aria-describedby={invalidTip ? "tip-error" : undefined}
+              value={customTip || (tipPercent === null && tipAmount > 0 ? tipAmount : "")}
               onChange={(e) => handleCustomTip(e.target.value)}
               placeholder="Custom"
               className="w-20 rounded-md border px-2 py-1.5 text-xs text-center bg-background focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
+          {invalidTip && (
+            <p id="tip-error" role="alert" className="text-xs text-destructive">
+              Enter a tip from {formatCurrency(0)} to {formatCurrency(tipLimit)} with up to two decimal places.
+            </p>
+          )}
         </div>
       )}
 
@@ -388,14 +397,19 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
             <input
               type="number"
               min={0}
-              max={loyaltyInfo.points}
-              step={loyaltyInfo.redeemValue}
-              value={loyaltyPointsUsed || ""}
-              onChange={(e) => setLoyaltyPointsUsed(parseInt(e.target.value) || 0)}
+              max={maxPoints}
+              step={1}
+              value={appliedPoints || ""}
+              onChange={(e) =>
+                setLoyaltyPointsUsed(
+                  Math.min(maxPoints, e.target.valueAsNumber || 0),
+                  loyaltyInfo.redeemValue
+                )
+              }
               placeholder="Points to redeem"
               className="flex-1 rounded-md border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
             />
-            {loyaltyPointsUsed > 0 && (
+            {loyaltyDiscount > 0 && (
               <span className="text-xs text-green-600 font-medium">
                 -{formatCurrency(loyaltyDiscount)}
               </span>
@@ -627,7 +641,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
               )}
             </div>
           )}
-          {tipAmount > 0 && (
+          {!invalidTip && tipAmount > 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>Tip</span>
               <span>{formatCurrency(tipAmount)}</span>
@@ -646,7 +660,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
       <button
         data-charge-btn
         onClick={handleCompleteSale}
-        disabled={isEmpty || loading || splitBlocked}
+        disabled={isEmpty || loading || splitBlocked || invalidTip}
         className="w-full rounded-md bg-primary py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:pointer-events-none disabled:opacity-50"
       >
         {loading ? "Processingâ€¦" : `${t("checkout")} ${formatCurrency(tot)}`}
