@@ -92,7 +92,7 @@ export function AppSidebar({ user, onLinkClick }: AppSidebarProps) {
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
               pathname === href || pathname.startsWith(href + "/")
                 ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
-                : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                : "text-sidebar-inactive-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             )}
           >
             <Icon className="h-4 w-4 shrink-0" />

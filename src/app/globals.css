@@ -15,6 +15,7 @@
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-inactive-foreground: var(--sidebar-inactive-foreground);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
@@ -77,6 +78,7 @@
   /* Sidebar: dark navy */
   --sidebar: oklch(0.155 0.075 253);
   --sidebar-foreground: oklch(0.92 0.01 253);
+  --sidebar-inactive-foreground: color-mix(in oklab, var(--sidebar-foreground) 80%, transparent);
   --sidebar-primary: oklch(0.87 0.175 84);
   --sidebar-primary-foreground: oklch(0.15 0.06 253);
   --sidebar-accent: oklch(0.22 0.085 253);
@@ -111,6 +113,7 @@
   --chart-5: oklch(0.645 0.246 16);
   --sidebar: oklch(0.10 0.045 253);
   --sidebar-foreground: oklch(0.92 0.01 253);
+  --sidebar-inactive-foreground: color-mix(in oklab, var(--sidebar-foreground) 80%, transparent);
   --sidebar-primary: oklch(0.87 0.175 84);
   --sidebar-primary-foreground: oklch(0.15 0.06 253);
   --sidebar-accent: oklch(0.18 0.065 253);
