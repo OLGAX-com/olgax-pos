@@ -14,6 +14,9 @@ type SaleItemFixture = {
 };
 
 type SaleFixture = {
+  customerId?: string;
+  subtotal?: number;
+  loyaltyLogs?: { type: string; delta: number; note?: string }[];
   id: string;
   status: string;
   discountAmount: number;
@@ -65,6 +68,13 @@ const { db, mockPrisma } = vi.hoisted(() => {
   };
 
   const client = {
+    customer: { update: vi.fn().mockResolvedValue({ loyaltyPoints: 100 }) },
+    loyaltyLog: {
+      create: vi.fn(async ({ data }) => {
+        db.sale?.loyaltyLogs?.push(data);
+        return data;
+      }),
+    },
     sale: {
       updateMany: vi.fn(
         async ({
@@ -254,6 +264,49 @@ describe("POST /api/sales/[id]/refund", () => {
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: { id: "admin-1", role: "ADMIN" },
     } as never);
+  });
+
+  it("reverses cumulative earned and redeemed shares exactly once across refunds", async () => {
+    Object.assign(db.sale!, {
+      customerId: "customer-1",
+      subtotal: 10,
+      loyaltyLogs: [
+        { type: "EARN", delta: 9 },
+        { type: "REDEEM", delta: -20 },
+      ],
+    });
+    expect((await refundRequest([{ saleItemId: "item-1", quantity: 1 }])).status).toBe(200);
+    expect(db.sale?.loyaltyLogs?.slice(2).map((log) => log.delta)).toEqual([7, -3]);
+    const final = await refundRequest([
+      { saleItemId: "item-1", quantity: 1 },
+      { saleItemId: "item-2", quantity: 1 },
+    ]);
+    expect(final.status).toBe(200);
+    expect(db.sale?.loyaltyLogs?.slice(2).map((log) => log.delta)).toEqual([7, -3, 13, -6]);
+    expect(mockPrisma.customer.update.mock.calls.map(([args]) => args.data.loyaltyPoints)).toEqual([
+      { increment: 7 },
+      { decrement: 3 },
+      { increment: 13 },
+      { decrement: 6 },
+    ]);
+    expect((await refundRequest([{ saleItemId: "item-1", quantity: 1 }])).status).toBe(400);
+    expect(mockPrisma.loyaltyLog.create).toHaveBeenCalledTimes(4);
+  });
+
+  it("limits earned point reversals to the available balance", async () => {
+    Object.assign(db.sale!, {
+      customerId: "customer-1",
+      subtotal: 10,
+      loyaltyLogs: [{ type: "EARN", delta: 10 }],
+    });
+    mockPrisma.customer.update.mockResolvedValueOnce({ loyaltyPoints: 1 });
+    const res = await refundRequest([{ saleItemId: "item-2", quantity: 1 }]);
+    expect(res.status).toBe(200);
+    expect(mockPrisma.customer.update).toHaveBeenLastCalledWith({
+      where: { id: "customer-1" },
+      data: { loyaltyPoints: { decrement: 1 } },
+    });
+    expect(db.sale?.loyaltyLogs?.at(-1)?.delta).toBe(-1);
   });
 
   it("supports sequential partial refunds and restores stock with audit records", async () => {

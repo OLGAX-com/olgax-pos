@@ -33,7 +33,9 @@
     "out_of_stock": "Rupture de stock",
     "loyalty_points": "Points fidélité",
     "redeem_points": "Échanger des points",
-    "earn_points": "Vous gagnerez {points} points"
+    "earn_points": "Vous gagnerez {points} points",
+    "amount_too_large": "Le montant dépasse la valeur maximale autorisée de {max}.",
+    "sale_failed": "Impossible de finaliser la vente. Veuillez réessayer."
   },
   "receipt": {
     "receipt": "Reçu",
@@ -65,7 +67,8 @@
     "low_stock_badge": "Stock faible",
     "out_of_stock_badge": "Rupture de stock",
     "no_products": "Aucun produit",
-    "add_first": "Ajoutez votre premier produit pour commencer"
+    "add_first": "Ajoutez votre premier produit pour commencer",
+    "image_upload_failed": "Échec de l'envoi de l'image. Veuillez réessayer."
   },
   "sales": {
     "title": "Historique des ventes",

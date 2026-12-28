@@ -38,6 +38,37 @@ afterEach(() => {
 });
 
 describe("PaymentPanel tip", () => {
+  it("accepts the subtotal limit, blocks excessive tips and recovers after correction", () => {
+    renderPanel();
+    const input = screen.getByPlaceholderText("Custom");
+    const checkout = screen.getByRole("button", { name: /checkout/ });
+    fireEvent.click(screen.getByRole("button", { name: "CARD" }));
+    fireEvent.change(input, { target: { value: "100" } });
+    expect(checkout).toBeEnabled();
+    expect(checkout).toHaveTextContent("checkout 200.00");
+
+    for (const value of ["100.01", "2525252", "-1", "0.001", "1e999"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.getByRole("alert")).toHaveTextContent("100.00");
+      expect(checkout).toBeDisabled();
+      expect(useCartStore.getState().total(0)).toBe(100);
+    }
+    fireEvent.change(input, { target: { value: "7.50" } });
+    expect(checkout).toBeEnabled();
+    expect(checkout).toHaveTextContent("checkout 107.50");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("revalidates a custom tip when the subtotal falls and allows a preset instead", () => {
+    renderPanel();
+    fireEvent.change(screen.getByPlaceholderText("Custom"), { target: { value: "75" } });
+    act(() => useCartStore.getState().removeItem(bagel.productId));
+    expect(screen.getByRole("button", { name: /checkout/ })).toBeDisabled();
+    expect(useCartStore.getState().total(0)).toBe(50);
+    fireEvent.click(screen.getByRole("button", { name: "10%" }));
+    expect(screen.getByRole("button", { name: "checkout 55.00" })).toBeEnabled();
+  });
+
   it("keeps the selected tip percentage when items are added (#67)", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "10%" }));

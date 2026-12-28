@@ -17,6 +17,11 @@ const jane = { id: "c1", name: "Jane", phone: null, email: "jane@example.com" };
 let held: Array<{ id: string; label: string; createdAt: string; cartSnapshot: unknown }>;
 let points: number;
 
+function CartTotal() {
+  const total = useCartStore((state) => state.total(0));
+  return <p>Cart total: {total.toFixed(2)}</p>;
+}
+
 /** The payment panel and held orders modal sharing the customer, as in POSScreen. */
 function Pos() {
   const [customer, setCustomer] = useState<CustomerSummary | null>(jane);
@@ -24,6 +29,7 @@ function Pos() {
   return (
     <>
       <p>customer: {customer?.name ?? "none"}</p>
+      <CartTotal />
       <PaymentPanel
         taxRate={0}
         onClear={vi.fn()}
@@ -123,5 +129,16 @@ describe("hold and recall an order (#25)", () => {
     await holdAndRecall();
 
     await waitFor(() => expect(useCartStore.getState().loyaltyPointsUsed).toBe(30));
+  });
+
+  it("keeps the cart and checkout totals aligned after changing a recalled quantity", async () => {
+    render(<Pos />);
+    await holdAndRecall();
+
+    act(() => useCartStore.getState().updateQuantity("p-tea", 2));
+
+    expect(screen.getByText("Cart total: 20.00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "checkout 20.00" })).toBeInTheDocument();
+    expect(useCartStore.getState().total(0)).toBe(20);
   });
 });

@@ -74,18 +74,12 @@ export function POSScreen() {
     removeItem,
     updateQuantity,
     updateItemNotes,
-    subtotal,
-    discountValue,
-    taxAmount,
-    total,
+    totals,
     clearCart,
     tipAmount,
   } = useCartStore();
 
-  const sub = subtotal();
-  const disc = discountValue();
-  const tax = taxAmount(taxRate);
-  const tot = total(taxRate);
+  const { subtotal: sub, totalDiscount: disc, taxAmount: tax, total: tot, tipValid } = totals(taxRate);
 
   // Auto-switch to cart tab on mobile whenever a new item is added
   useEffect(() => {
@@ -133,6 +127,13 @@ export function POSScreen() {
     setReceiptData(data);
     clearCart();
     setCustomer(null);
+  }
+
+  function handleCustomerChange(nextCustomer: CustomerSummary | null) {
+    if (customer?.id !== nextCustomer?.id) {
+      useCartStore.getState().setLoyaltyPointsUsed(0);
+    }
+    setCustomer(nextCustomer);
   }
 
   function handleVoidItem(productId: string) {
@@ -211,7 +212,7 @@ export function POSScreen() {
 
         {/* Customer capture */}
         <div className="relative z-10 shrink-0 border-b border-border bg-background px-4 py-2.5">
-          <CustomerCapture value={customer} onChange={setCustomer} />
+          <CustomerCapture value={customer} onChange={handleCustomerChange} />
         </div>
 
         {/* Cart items */}
@@ -345,7 +346,7 @@ export function POSScreen() {
               <span>{formatCurrency(tax)}</span>
             </div>
           )}
-          {tipAmount > 0 && (
+          {tipValid && tipAmount > 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>{t("tip")}</span>
               <span>{formatCurrency(tipAmount)}</span>
