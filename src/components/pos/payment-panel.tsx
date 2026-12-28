@@ -12,6 +12,7 @@ import {
   summarizeSplitPayment,
 } from "@/lib/sale-pricing";
 import { useRouter } from "next/navigation";
+import type { CustomerSummary } from "./customer-capture";
 import { PauseCircle, ClipboardList, SplitSquareHorizontal, X, Percent, RotateCcw, Star } from "lucide-react";
 
 export interface CompletedSalePayload {
@@ -43,7 +44,9 @@ interface PaymentPanelProps {
   /** Open the heldâ€‘orders modal */
   onHoldOrders?: () => void;
   /** Optional customer to attach to the sale */
-  customerId?: string | null;
+  customer?: CustomerSummary | null;
+  /** Called after the current order was held and the cart cleared */
+  onHeld?: () => void;
 }
 
 function isTipInputValid(value: string) {
@@ -58,7 +61,8 @@ const TIP_PRESETS = [
 
 const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "CARD", "OTHER"];
 
-export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, customerId }: PaymentPanelProps) {
+export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, customer, onHeld }: PaymentPanelProps) {
+  const customerId = customer?.id;
   const t = useTranslations("pos");
   const router = useRouter();
   const formatCurrency = useFormatCurrency();
@@ -107,18 +111,30 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
   const loyaltyInfo = customerLoyalty?.customerId === customerId ? customerLoyalty : null;
 
   useEffect(() => {
-    setLoyaltyPointsUsed(0);
-    if (!customerId) return;
+    if (!customerId) {
+      setCustomerLoyalty(null);
+      setLoyaltyPointsUsed(0);
+      return;
+    }
     const controller = new AbortController();
     fetch(`/api/loyalty?customerId=${encodeURIComponent(customerId)}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
-        if (!controller.signal.aborted) {
-          setCustomerLoyalty(data.enabled && data.redeemValue > 0 ? { ...data, customerId } : null);
+        if (controller.signal.aborted) return;
+        if (data.enabled && data.redeemValue > 0) {
+          setCustomerLoyalty({ ...data, customerId });
+          const { loyaltyPointsUsed: used } = useCartStore.getState();
+          setLoyaltyPointsUsed(Math.min(used, data.points), data.redeemValue);
+        } else {
+          setCustomerLoyalty(null);
+          setLoyaltyPointsUsed(0);
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setCustomerLoyalty(null);
+        if (!controller.signal.aborted) {
+          setCustomerLoyalty(null);
+          setLoyaltyPointsUsed(0);
+        }
       });
     return () => controller.abort();
   }, [customerId, setLoyaltyPointsUsed]);
@@ -273,12 +289,13 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cartSnapshot: { items, paymentMethod, amountTendered },
+          cartSnapshot: useCartStore.getState().snapshotCart(customer ?? null),
           label: `Hold ${new Date().toLocaleTimeString()}`,
         }),
       });
       if (res.ok) {
         clearCart();
+        onHeld?.();
       }
     } finally {
       setHoldLoading(false);
@@ -326,7 +343,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
                 key={p.label}
                 onClick={() => handleTipPreset(p.value)}
                 className={
-                  tipPercent === p.value && customTip === ""
+                  tipPercent === p.value
                     ? "flex-1 rounded-md border-2 border-primary bg-primary/10 py-1.5 text-xs font-semibold text-primary"
                     : "flex-1 rounded-md border py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent transition-colors"
                 }

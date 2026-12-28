@@ -68,7 +68,8 @@ describe("POS loyalty redemption", () => {
         json: async () => ({ enabled: true, points: 3, redeemValue: 100, earnRate: 1 }),
       })
     );
-    const { rerender } = render(<PaymentPanel taxRate={0.1} onClear={vi.fn()} customerId="c1" />);
+    const customer = { id: "c1", name: "Jane", phone: null, email: null };
+    const { rerender } = render(<PaymentPanel taxRate={0.1} onClear={vi.fn()} customer={customer} />);
     const input = await screen.findByPlaceholderText("Points to redeem");
     fireEvent.change(input, { target: { value: "999" } });
     expect(input).toHaveValue(3);
@@ -77,7 +78,7 @@ describe("POS loyalty redemption", () => {
     expect(cart.taxAmount(0.1)).toBe(0.35);
     expect(cart.total(0.1)).toBe(3.82);
     expect(screen.getByRole("button", { name: "Charge $3.82" })).toBeEnabled();
-    rerender(<PaymentPanel taxRate={0.1} onClear={vi.fn()} />);
+    rerender(<PaymentPanel taxRate={0.1} onClear={vi.fn()} customer={null} />);
     expect(cart.total(0.1)).toBe(3.85);
     expect(screen.queryByPlaceholderText("Points to redeem")).toBeNull();
   });

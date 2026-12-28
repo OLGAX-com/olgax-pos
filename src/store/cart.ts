@@ -1,6 +1,7 @@
 import { computeSaleTotals, roundCurrency, type SaleTotalsResult } from "@/lib/sale-pricing";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { z } from "zod";
 
 export type PaymentMethod = "CASH" | "CARD" | "OTHER";
 
@@ -19,6 +20,70 @@ export interface CartItem {
 export interface PaymentLine {
   method: PaymentMethod;
   amount: number;
+}
+
+const cartSnapshotItemSchema = z.object({
+  productId: z.string().min(1),
+  name: z.string(),
+  price: z.number().nonnegative(),
+  quantity: z.number().int().positive().catch(1),
+  notes: z.string().catch(""),
+  stock: z.number().catch(0),
+});
+
+const cartSnapshotCustomerSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  phone: z.string().nullable().catch(null),
+  email: z.string().nullable().catch(null),
+});
+
+/** Customer attached to a held order */
+export type CartSnapshotCustomer = z.infer<typeof cartSnapshotCustomerSchema>;
+
+/**
+ * Cart fields saved with a held order. Snapshots saved before every field was
+ * stored (or with invalid values) fall back to the empty-cart defaults, so a
+ * recalled cart always has a finite total.
+ */
+const cartSnapshotSchema = z.object({
+  items: z.array(z.unknown()).catch([]),
+  discountAmount: z.number().nonnegative().catch(0),
+  discountType: z.enum(["fixed", "percent"]).catch("fixed"),
+  paymentMethod: z.enum(["CASH", "CARD", "OTHER"]).catch("CASH"),
+  amountTendered: z.number().nonnegative().catch(0),
+  tipAmount: z.number().nonnegative().catch(0),
+  tipPercent: z.number().nonnegative().nullable().catch(null),
+  taxRate: z.number().min(0).max(1).nullable().catch(null),
+  loyaltyPointsUsed: z.number().nonnegative().catch(0),
+  customer: cartSnapshotCustomerSchema.nullable().catch(null),
+  note: z.string().catch(""),
+});
+
+export interface CartSnapshot {
+  items: CartItem[];
+  discountAmount: number;
+  discountType: "fixed" | "percent";
+  paymentMethod: PaymentMethod;
+  amountTendered: number;
+  tipAmount: number;
+  tipPercent: number | null;
+  taxRate: number | null;
+  loyaltyPointsUsed: number;
+  customer: CartSnapshotCustomer | null;
+  note: string;
+}
+
+/** Normalise a stored held-order snapshot; items that cannot be read are dropped. */
+export function parseCartSnapshot(raw: unknown): CartSnapshot {
+  const snapshot = cartSnapshotSchema.parse(raw ?? {});
+  const items = snapshot.items.flatMap((item) => {
+    const parsed = cartSnapshotItemSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+  // Points can only be redeemed for an attached customer
+  const loyaltyPointsUsed = snapshot.customer ? snapshot.loyaltyPointsUsed : 0;
+  return { ...snapshot, items, loyaltyPointsUsed };
 }
 
 export interface CartState {
@@ -61,8 +126,12 @@ export interface CartState {
   clearPaymentLines: () => void;
   setNote: (note: string) => void;
   clearCart: () => void;
+  /** Replace the cart with a held-order snapshot (see parseCartSnapshot). The customer is not part of the cart. */
+  restoreCart: (snapshot: unknown) => void;
 
   // Derived
+  /** Cart fields and attached customer to save when the order is held */
+  snapshotCart: (customer: CartSnapshotCustomer | null) => CartSnapshot;
   totals: (defaultTaxRate: number) => SaleTotalsResult;
   subtotal: () => number;
   discountValue: () => number;
@@ -177,6 +246,39 @@ export const useCartStore = create<CartState>()(
           loyaltyRedeemValue: 0,
           note: "",
         }),
+
+      restoreCart: (snapshot) => {
+        const { customer: _customer, ...cart } = parseCartSnapshot(snapshot);
+        set({ ...cart, customTip: "", paymentLines: [] });
+      },
+
+      snapshotCart: (customer) => {
+        const {
+          items,
+          discountAmount,
+          discountType,
+          paymentMethod,
+          amountTendered,
+          tipAmount,
+          tipPercent,
+          taxRate,
+          loyaltyPointsUsed,
+          note,
+        } = get();
+        return {
+          items,
+          discountAmount,
+          discountType,
+          paymentMethod,
+          amountTendered,
+          tipAmount,
+          tipPercent,
+          taxRate,
+          loyaltyPointsUsed,
+          customer,
+          note,
+        };
+      },
 
       totals: (defaultTaxRate) => {
         const state = get();

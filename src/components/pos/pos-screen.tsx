@@ -129,6 +129,13 @@ export function POSScreen() {
     setCustomer(null);
   }
 
+  function handleCustomerChange(nextCustomer: CustomerSummary | null) {
+    if (customer?.id !== nextCustomer?.id) {
+      useCartStore.getState().setLoyaltyPointsUsed(0);
+    }
+    setCustomer(nextCustomer);
+  }
+
   function handleVoidItem(productId: string) {
     setVoidTargetId(productId);
   }
@@ -205,7 +212,7 @@ export function POSScreen() {
 
         {/* Customer capture */}
         <div className="relative z-10 shrink-0 border-b border-border bg-background px-4 py-2.5">
-          <CustomerCapture value={customer} onChange={setCustomer} />
+          <CustomerCapture value={customer} onChange={handleCustomerChange} />
         </div>
 
         {/* Cart items */}
@@ -359,7 +366,8 @@ export function POSScreen() {
           }}
           onSaleComplete={handleSaleComplete}
           onHoldOrders={() => setShowHeldOrders(true)}
-          customerId={customer?.id}
+          customer={customer}
+          onHeld={() => setCustomer(null)}
         />
       </div>
 
@@ -367,6 +375,7 @@ export function POSScreen() {
       <HeldOrdersModal
         open={showHeldOrders}
         onClose={() => setShowHeldOrders(false)}
+        onRecallCustomer={setCustomer}
       />
 
       {/* Void item modal */}
