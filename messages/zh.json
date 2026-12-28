@@ -65,7 +65,8 @@
     "low_stock_badge": "库存不足",
     "out_of_stock_badge": "缺货",
     "no_products": "暂无商品",
-    "add_first": "添加您的第一个商品以开始"
+    "add_first": "添加您的第一个商品以开始",
+    "image_upload_failed": "图片上传失败，请重试。"
   },
   "sales": {
     "title": "销售记录",
