@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { nextCookies } from "better-auth/next-js";
 import { prisma } from "./db";
 
 export const auth = betterAuth({
@@ -36,6 +37,10 @@ export const auth = betterAuth({
       maxAge: 60 * 60 * 24 * 7, // 7 days
     },
   },
+  // Sends cookies set by auth.api calls in server actions to the browser. Without
+  // it, the cached session cookie keeps the old name after a profile update.
+  // Must stay the last plugin.
+  plugins: [nextCookies()],
 });
 
 export type Session = typeof auth.$Infer.Session;

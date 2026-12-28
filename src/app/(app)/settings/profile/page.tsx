@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { EditProfileForm } from "@/components/settings/edit-profile-form";
 import { useSession } from "@/lib/auth-client";
@@ -8,6 +9,7 @@ import { useTranslations } from "next-intl";
 
 export default function ProfilePage() {
   const t = useTranslations("profile");
+  const router = useRouter();
   const { data: session, refetch } = useSession();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -96,6 +98,8 @@ export default function ProfilePage() {
         user={displayUser}
         onSuccess={async () => {
           await refetch();
+          // The sidebar gets the user from the server-rendered layout
+          router.refresh();
         }}
       />
     </div>
