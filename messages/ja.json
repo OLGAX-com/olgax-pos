@@ -35,7 +35,6 @@
     "redeem_points": "ポイント利用",
     "earn_points": "{points}ポイント獲得予定",
     "amount_too_large": "金額が上限値 {max} を超えています。",
-    "tip_too_large": "チップは小計の {percent}%（{max}）を超えることはできません。",
     "sale_failed": "販売を完了できませんでした。もう一度お試しください。"
   },
   "receipt": {

@@ -35,7 +35,6 @@
     "redeem_points": "Redeem points",
     "earn_points": "You'll earn {points} points",
     "amount_too_large": "Amount exceeds the maximum allowed value of {max}.",
-    "tip_too_large": "Tip cannot be more than {percent}% of the subtotal ({max}).",
     "sale_failed": "Could not complete the sale. Please try again."
   },
   "receipt": {

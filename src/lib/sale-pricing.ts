@@ -31,18 +31,6 @@ export const MAX_MONEY_AMOUNT_LABEL = "99,999,999.99";
 
 export const AMOUNT_TOO_LARGE_MESSAGE = `Amount exceeds the maximum allowed value of ${MAX_MONEY_AMOUNT_LABEL}`;
 
-/**
- * Largest tip accepted, as a percentage of the cart subtotal before discounts
- * and tax. Change this one value to change the limit in the payment panel, in
- * the sale API and in the messages.
- */
-export const MAX_TIP_PERCENT = 100;
-
-/** Error code returned by the sale API when the tip exceeds MAX_TIP_PERCENT. */
-export const TIP_TOO_LARGE_CODE = "TIP_TOO_LARGE";
-
-export const TIP_TOO_LARGE_MESSAGE = `Tip cannot be more than ${MAX_TIP_PERCENT}% of the subtotal`;
-
 const moneyAmount = () => z.number().min(0).max(MAX_MONEY_AMOUNT, AMOUNT_TOO_LARGE_MESSAGE);
 
 export interface UpdatedCartItemPrice {
@@ -111,16 +99,6 @@ export function roundCurrency(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-/** Largest tip accepted for a cart subtotal. */
-export function maxTipAmount(subtotal: number): number {
-  return roundCurrency((subtotal * MAX_TIP_PERCENT) / 100);
-}
-
-/** True when the tip is more than MAX_TIP_PERCENT of the cart subtotal. */
-export function isTipTooLarge(tipAmount: number, subtotal: number): boolean {
-  return roundCurrency(tipAmount) > maxTipAmount(subtotal);
-}
-
 /**
  * Determine the effective tax rate from BusinessSettings.
  * Overriding the store tax rate requires the ADMIN role.
@@ -158,6 +136,8 @@ export interface SaleTotalsInput {
 }
 
 export interface SaleTotalsResult {
+  tipLimit: number;
+  tipValid: boolean;
   subtotal: number;
   discountValue: number;
   totalDiscount: number;
@@ -181,9 +161,19 @@ export function computeSaleTotals(input: SaleTotalsInput): SaleTotalsResult {
   );
   const taxableBase = Math.max(0, roundCurrency(subtotal - totalDiscount));
   const taxAmount = roundCurrency(taxableBase * input.taxRate);
-  const total = roundCurrency(taxableBase + taxAmount + Math.max(0, input.tipAmount));
+  // Tips may match the merchandise subtotal, subject to the sale's DECIMAL(10,2) limit.
+  const beforeTip = roundCurrency(taxableBase + taxAmount);
+  const tipLimit = Math.max(0, Math.min(subtotal, roundCurrency(MAX_MONEY_AMOUNT - beforeTip)));
+  const tipValid =
+    Number.isFinite(input.tipAmount) &&
+    input.tipAmount >= 0 &&
+    input.tipAmount <= tipLimit &&
+    roundCurrency(input.tipAmount) === input.tipAmount;
+  const total = roundCurrency(beforeTip + (tipValid ? input.tipAmount : 0));
 
   return {
+    tipLimit,
+    tipValid,
     subtotal,
     discountValue,
     totalDiscount,

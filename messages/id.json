@@ -35,7 +35,6 @@
     "redeem_points": "Tukar poin",
     "earn_points": "Anda akan mendapat {points} poin",
     "amount_too_large": "Jumlah melebihi nilai maksimum yang diizinkan, yaitu {max}.",
-    "tip_too_large": "Tips tidak boleh lebih dari {percent}% dari subtotal ({max}).",
     "sale_failed": "Penjualan tidak dapat diselesaikan. Silakan coba lagi."
   },
   "receipt": {

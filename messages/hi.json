@@ -35,7 +35,6 @@
     "redeem_points": "पॉइंट रिडीम करें",
     "earn_points": "आप {points} पॉइंट कमाएंगे",
     "amount_too_large": "राशि अधिकतम अनुमत मान {max} से अधिक है।",
-    "tip_too_large": "टिप उप-कुल के {percent}% ({max}) से अधिक नहीं हो सकती।",
     "sale_failed": "बिक्री पूरी नहीं हो सकी। कृपया पुनः प्रयास करें।"
   },
   "receipt": {

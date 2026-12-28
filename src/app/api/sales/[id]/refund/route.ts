@@ -91,6 +91,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         where: { id: saleId },
         include: {
           items: true,
+          loyaltyLogs: { select: { type: true, delta: true, note: true } },
           refunds: {
             select: {
               refundItems: {
@@ -201,6 +202,68 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               note: `Refund ${createdRefund.id}`,
             },
           });
+        }
+      }
+
+      if (sale.customerId && sale.loyaltyLogs.length > 0) {
+        // Use original merchandise value so even fully discounted items restore points.
+        // Round cumulative shares once, then subtract previous refund adjustments.
+        const originalCents = Math.round(Number(sale.subtotal) * 100);
+        const priorCents = refundableItems.reduce(
+          (sum, item) => sum + Math.round(item.price * 100) * item.refundedQuantity,
+          0
+        );
+        const currentCents = calculation.lines.reduce(
+          (sum, item) => sum + Math.round(item.price * 100) * item.quantity,
+          0
+        );
+        const fraction = calculation.fullyRefunded
+          ? 1
+          : originalCents > 0
+            ? Math.min(1, (priorCents + currentCents) / originalCents)
+            : 0;
+
+        let earned = 0;
+        let redeemed = 0;
+        let restored = 0;
+        let reversed = 0;
+        for (const log of sale.loyaltyLogs) {
+          if (log.type === "EARN") earned += log.delta;
+          if (log.type === "REDEEM") redeemed -= log.delta;
+          if (log.type === "ADJUST" && log.note?.startsWith("Refund ")) {
+            if (log.delta > 0) restored += log.delta;
+            else reversed -= log.delta;
+          }
+        }
+
+        const restore = Math.max(0, Math.round(redeemed * fraction) - restored);
+        const reverse = Math.max(0, Math.round(earned * fraction) - reversed);
+        if (restore || reverse) {
+          // The update locks the balance before we reclaim any unspent earnings.
+          const customer = await tx.customer.update({
+            where: { id: sale.customerId },
+            data: { loyaltyPoints: { increment: restore } },
+            select: { loyaltyPoints: true },
+          });
+          const debit = Math.min(reverse, Math.max(0, customer.loyaltyPoints));
+          if (debit > 0) {
+            await tx.customer.update({
+              where: { id: sale.customerId },
+              data: { loyaltyPoints: { decrement: debit } },
+            });
+          }
+          for (const delta of [restore, -debit]) {
+            if (delta === 0) continue;
+            await tx.loyaltyLog.create({
+              data: {
+                customerId: sale.customerId,
+                saleId,
+                type: "ADJUST",
+                delta,
+                note: `Refund ${createdRefund.id}: ${delta > 0 ? "restore redeemed points" : "reverse earned points"}`,
+              },
+            });
+          }
         }
       }
 

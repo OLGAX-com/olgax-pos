@@ -35,7 +35,6 @@
     "redeem_points": "Canjear puntos",
     "earn_points": "Ganarás {points} puntos",
     "amount_too_large": "El importe supera el valor máximo permitido de {max}.",
-    "tip_too_large": "La propina no puede superar el {percent} % del subtotal ({max}).",
     "sale_failed": "No se pudo completar la venta. Inténtalo de nuevo."
   },
   "receipt": {

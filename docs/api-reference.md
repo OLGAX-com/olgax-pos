@@ -425,7 +425,7 @@ Creates a new completed sale. Called at checkout when the cashier confirms payme
 
 - `paymentMethod` — primary method if not split (`CASH | CARD | OTHER`)
 - `paymentLines` — optional split-tender breakdown (overrides `paymentMethod` with the largest line's method)
-- `tipAmount` — at most 100% of the cart subtotal (`MAX_TIP_PERCENT` in `src/lib/sale-pricing.ts`); a larger tip returns 400 with `code: "TIP_TOO_LARGE"`
+- `tipAmount` — at most 100% of the cart subtotal, with up to two decimal places; anything else returns 400
 - `discountType` — `"fixed"` (dollar amount) or `"percent"` (percentage of subtotal)
 - `loyaltyPointsUsed` — integer; converted to discount at the configured redemption rate
 

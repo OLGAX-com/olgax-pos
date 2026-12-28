@@ -35,7 +35,6 @@
     "redeem_points": "Échanger des points",
     "earn_points": "Vous gagnerez {points} points",
     "amount_too_large": "Le montant dépasse la valeur maximale autorisée de {max}.",
-    "tip_too_large": "Le pourboire ne peut pas dépasser {percent} % du sous-total ({max}).",
     "sale_failed": "Impossible de finaliser la vente. Veuillez réessayer."
   },
   "receipt": {
