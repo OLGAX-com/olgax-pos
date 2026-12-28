@@ -64,6 +64,13 @@ async function inactiveLinkContrast(primaryColor: string): Promise<number> {
   return getBlendedContrastRatio(foreground, primaryColor, INACTIVE_LINK_OPACITY) as number;
 }
 
+function contrastOnHoveredSidebar(primaryColor: string, foreground: string): number {
+  const channels = primaryColor.match(/[0-9a-f]{2}/gi)?.map((channel) => parseInt(channel, 16));
+  if (!channels || channels.length !== 3) throw new Error(`Invalid test color: ${primaryColor}`);
+  const hovered = channels.map((channel) => Math.round(channel * 0.92 + 255 * 0.08));
+  return getContrastRatio(foreground, `rgb(${hovered.join(", ")})`) as number;
+}
+
 describe("app layout sidebar branding", () => {
   beforeEach(() => mockFindUnique.mockReset());
 
@@ -98,6 +105,13 @@ describe("app layout sidebar branding", () => {
     expect(css).toContain("--sidebar-inactive-foreground: #000000;");
   });
 
+  it("keeps hovered inactive links readable on #777777", async () => {
+    const { css, cssVars } = await renderBranding("#777777");
+    expect(cssVars["--sidebar-accent"]).toBe("oklch(1 0 0 / 8%)");
+    expect(css).toContain("--sidebar-accent: oklch(1 0 0 / 8%);");
+    expect(contrastOnHoveredSidebar("#777777", cssVars["--sidebar-accent-foreground"])).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("keeps the 80% inactive links where they are readable", async () => {
     const { cssVars } = await renderBranding("#dedede");
     expect(cssVars).not.toHaveProperty("--sidebar-inactive-foreground");
@@ -122,6 +136,19 @@ describe("app layout sidebar branding", () => {
     for (let v = 0; v <= 255; v++) {
       const primary = `#${v.toString(16).padStart(2, "0").repeat(3)}`;
       expect(await inactiveLinkContrast(primary), primary).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps hovered links readable across grays when a custom accent is applied", async () => {
+    for (let v = 0; v <= 255; v++) {
+      const primary = `#${v.toString(16).padStart(2, "0").repeat(3)}`;
+      const { cssVars } = await renderBranding(primary);
+      if (cssVars["--sidebar-accent"] === "oklch(1 0 0 / 8%)") {
+        expect(
+          contrastOnHoveredSidebar(primary, cssVars["--sidebar-accent-foreground"]),
+          primary
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });

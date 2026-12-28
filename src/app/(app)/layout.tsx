@@ -61,7 +61,7 @@ export default async function AppLayout({
           }
         : {
             "--sidebar-foreground": sidebarForeground,
-            "--sidebar-accent": "oklch(0 0 0 / 8%)",
+            "--sidebar-accent": "oklch(1 0 0 / 8%)",
             "--sidebar-accent-foreground": sidebarForeground,
           };
   // Inactive links are drawn at 80% opacity. Where that drops them below 4.5:1,
