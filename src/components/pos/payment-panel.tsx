@@ -166,18 +166,6 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
     if (tipPercent !== null) setTipAmount(roundCurrency((sub * tipPercent) / 100));
   }, [sub, tipPercent, setTipAmount]);
 
-  // The amount in the cart wins over the typed text, so a recalled custom tip is
-  // shown and text left over from the previous order is not.
-  const typedTip = parseFloat(customTip);
-  const customTipValue =
-    tipPercent === null && tipAmount > 0
-      ? typedTip === tipAmount
-        ? customTip
-        : String(tipAmount)
-      : typedTip > 0
-        ? ""
-        : customTip;
-
   function handleTipPreset(pct: number) {
     if (tipPercent === pct) {
       setTipPercent(null);
@@ -369,7 +357,7 @@ export function PaymentPanel({ taxRate, onClear, onSaleComplete, onHoldOrders, c
               aria-label="Custom tip amount"
               aria-invalid={invalidTip}
               aria-describedby={invalidTip ? "tip-error" : undefined}
-              value={customTipValue}
+              value={customTip || (tipPercent === null && tipAmount > 0 ? tipAmount : "")}
               onChange={(e) => handleCustomTip(e.target.value)}
               placeholder="Custom"
               className="w-20 rounded-md border px-2 py-1.5 text-xs text-center bg-background focus:outline-none focus:ring-2 focus:ring-ring"

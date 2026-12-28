@@ -249,7 +249,7 @@ export const useCartStore = create<CartState>()(
 
       restoreCart: (snapshot) => {
         const { customer: _customer, ...cart } = parseCartSnapshot(snapshot);
-        set({ ...cart, paymentLines: [] });
+        set({ ...cart, customTip: "", paymentLines: [] });
       },
 
       snapshotCart: (customer) => {

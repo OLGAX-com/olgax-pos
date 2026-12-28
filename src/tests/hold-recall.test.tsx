@@ -141,4 +141,54 @@ describe("hold and recall an order (#25)", () => {
     expect(screen.getByRole("button", { name: "checkout 20.00" })).toBeInTheDocument();
     expect(useCartStore.getState().total(0)).toBe(20);
   });
+
+  it("recalls the middle of three orders held before this change with correct totals", async () => {
+    // Older held orders only stored the items, payment method and amount tendered
+    held = ["h1", "h2", "h3"].map((id) => ({
+      id,
+      label: `Hold ${id}`,
+      createdAt: "2026-01-01T10:00:00.000Z",
+      cartSnapshot: {
+        items: [
+          { productId: "p-coffee", name: "Coffee", price: 5, quantity: 1, notes: "", stock: 10 },
+        ],
+        paymentMethod: "CASH",
+        amountTendered: 0,
+      },
+    }));
+    act(() => useCartStore.getState().clearCart());
+    render(<Pos />);
+
+    fireEvent.click(screen.getByText("Recall"));
+    await screen.findByText("Hold h2");
+    fireEvent.click(screen.getAllByText("Recall")[2]);
+    await waitFor(() => expect(screen.queryByText("Held Orders")).not.toBeInTheDocument());
+
+    expect(screen.getByText("Cart total: 5.00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "checkout 5.00" })).toBeEnabled();
+
+    act(() => useCartStore.getState().updateQuantity("p-coffee", 3));
+
+    expect(screen.getByText("Cart total: 15.00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "checkout 15.00" })).toBeEnabled();
+    const deletes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "DELETE");
+    expect(deletes.map(([, init]) => init?.body)).toEqual([JSON.stringify({ id: "h2" })]);
+  });
+
+  it("shows an invalid custom tip as typed and drops it when an order is recalled", () => {
+    render(<Pos />);
+    fireEvent.change(customTip(), { target: { value: "1.005" } });
+    expect(customTip().value).toBe("1.005");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    act(() =>
+      useCartStore.getState().restoreCart({
+        items: [{ productId: "p-tea", name: "Green Tea", price: 10, quantity: 1 }],
+      })
+    );
+
+    expect(customTip().value).toBe("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "checkout 10.00" })).toBeEnabled();
+  });
 });
