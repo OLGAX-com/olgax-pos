@@ -425,6 +425,7 @@ Creates a new completed sale. Called at checkout when the cashier confirms payme
 
 - `paymentMethod` — primary method if not split (`CASH | CARD | OTHER`)
 - `paymentLines` — optional split-tender breakdown (overrides `paymentMethod` with the largest line's method)
+- `tipAmount` — at most 100% of the cart subtotal, with up to two decimal places; anything else returns 400
 - `discountType` — `"fixed"` (dollar amount) or `"percent"` (percentage of subtotal)
 - `loyaltyPointsUsed` — integer; converted to discount at the configured redemption rate
 

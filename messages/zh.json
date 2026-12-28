@@ -33,7 +33,9 @@
     "out_of_stock": "缺货",
     "loyalty_points": "积分",
     "redeem_points": "兑换积分",
-    "earn_points": "您将获得 {points} 积分"
+    "earn_points": "您将获得 {points} 积分",
+    "amount_too_large": "金额超过允许的最大值 {max}。",
+    "sale_failed": "无法完成销售，请重试。"
   },
   "receipt": {
     "receipt": "收据",

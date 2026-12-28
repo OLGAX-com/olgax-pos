@@ -33,7 +33,9 @@
     "out_of_stock": "स्टॉक खत्म",
     "loyalty_points": "लॉयल्टी पॉइंट",
     "redeem_points": "पॉइंट रिडीम करें",
-    "earn_points": "आप {points} पॉइंट कमाएंगे"
+    "earn_points": "आप {points} पॉइंट कमाएंगे",
+    "amount_too_large": "राशि अधिकतम अनुमत मान {max} से अधिक है।",
+    "sale_failed": "बिक्री पूरी नहीं हो सकी। कृपया पुनः प्रयास करें।"
   },
   "receipt": {
     "receipt": "रसीद",

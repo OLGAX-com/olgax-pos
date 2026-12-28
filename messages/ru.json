@@ -33,7 +33,9 @@
     "out_of_stock": "Нет в наличии",
     "loyalty_points": "Бонусные баллы",
     "redeem_points": "Использовать баллы",
-    "earn_points": "Вы получите {points} баллов"
+    "earn_points": "Вы получите {points} баллов",
+    "amount_too_large": "Сумма превышает максимально допустимое значение {max}.",
+    "sale_failed": "Не удалось завершить продажу. Попробуйте ещё раз."
   },
   "receipt": {
     "receipt": "Чек",

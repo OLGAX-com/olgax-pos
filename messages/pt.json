@@ -33,7 +33,9 @@
     "out_of_stock": "Sem estoque",
     "loyalty_points": "Pontos de fidelidade",
     "redeem_points": "Resgatar pontos",
-    "earn_points": "Você ganhará {points} pontos"
+    "earn_points": "Você ganhará {points} pontos",
+    "amount_too_large": "O valor excede o máximo permitido de {max}.",
+    "sale_failed": "Não foi possível concluir a venda. Tente novamente."
   },
   "receipt": {
     "receipt": "Recibo",
