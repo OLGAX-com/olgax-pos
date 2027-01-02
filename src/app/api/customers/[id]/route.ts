@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
+import { optionalCustomerPhoneSchema } from "@/lib/validations/customer";
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
-  phone: z.string().optional(),
+  phone: optionalCustomerPhoneSchema,
   email: z.string().email().optional().or(z.literal("")),
   notes: z.string().optional(),
 });
@@ -20,8 +21,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const body = await req.json();
     const parsed = updateSchema.safeParse(body);
+
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+      const phoneIssue = parsed.error.issues.find((issue) => issue.path[0] === "phone");
+
+      return NextResponse.json(
+        {
+          error: phoneIssue?.message ?? parsed.error.flatten(),
+        },
+        { status: 400 }
+      );
     }
 
     const { name, phone, email, notes } = parsed.data;
@@ -54,7 +63,10 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     // Check if customer has sales
     const salesCount = await prisma.sale.count({ where: { customerId: id } });
     if (salesCount > 0) {
-      return NextResponse.json({ error: "Cannot delete customer with existing sales" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Cannot delete customer with existing sales" },
+        { status: 400 }
+      );
     }
 
     await prisma.customer.delete({ where: { id } });

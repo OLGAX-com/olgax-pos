@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
+import { optionalCustomerPhoneSchema } from "@/lib/validations/customer";
 
 // ---- GET /api/customers?q=search&page=1&limit=20 ----
 export async function GET(req: NextRequest) {
@@ -106,7 +107,7 @@ export async function GET(req: NextRequest) {
 // ---- POST /api/customers (quick-create) ----
 const createSchema = z.object({
   name: z.string().min(1),
-  phone: z.string().optional(),
+  phone: optionalCustomerPhoneSchema,
   email: z.string().email().optional().or(z.literal("")),
   notes: z.string().optional(),
 });
@@ -117,8 +118,16 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const parsed = createSchema.safeParse(body);
+
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    const phoneIssue = parsed.error.issues.find((issue) => issue.path[0] === "phone");
+
+    return NextResponse.json(
+      {
+        error: phoneIssue?.message ?? parsed.error.flatten(),
+      },
+      { status: 400 }
+    );
   }
 
   const { name, phone, email, notes } = parsed.data;
